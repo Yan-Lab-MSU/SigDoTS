@@ -15,9 +15,7 @@ A data frame with one row per spot and three columns:
 \item \code{spot}: the spot identifier (the row name of the expression matrix, or the row number
 when there are no row names);
 \item \code{domain}: the number of the domain the spot belongs to, 1, 2, ... in the order of the
-split tree from left to right (as printed by \code{print(fit)}). \code{NA} for a spot in a part
-of the tree that could not be tested (see \code{summary(fit)} and the warning given at the
-end of the run);
+split tree from left to right (as printed by \code{print(fit)});
 \item \code{candidate_domain}: the candidate domain the spot was in before the tests (its number, or your
 own label when \code{candidate_labels} was given).
 }
@@ -35,7 +33,8 @@ as \code{print(fit)} draws it, not by size. The spots of domain \code{k} are
 }
 \examples{
 \donttest{
-fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, verbose = FALSE)
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+               verbose = FALSE)
 head(domains(fit))
 table(domains(fit)$domain)
 table(domain = domains(fit)$domain, true_region = sigdots_example$region)

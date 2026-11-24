@@ -23,7 +23,7 @@ library(SigDoTS)
 
 `sigdots_example` has 900 spots on a 30 x 30 grid and 200 genes. The spots belong to three
 true domains of 300 spots each. Forty of the genes ("marker" genes) have different means in
-the three domains; the noise is correlated between nearby spots and between genes.
+the three domains; the noise is correlated between adjacent spots and between genes.
 
 ```{r data}
 str(sigdots_example, max.level = 1)
@@ -40,14 +40,17 @@ two matrices; see `vignette("own-data")`.
 
 ## Running SigDoTS
 
-The one choice to make is the number of candidate domains, `K0`. SigDoTS first divides the
-spots into `K0` candidate domains (by default with k-means on the first 15 principal components). `K0`
-should be larger than the number of domains you expect, so that each candidate domain lies
-inside one true domain; SigDoTS then decides which candidate domains to merge. Here we use `K0 = 5` for
-three true domains.
+The main choice to make is the number of candidate domains, `K0`. SigDoTS first divides the
+spots into `K0` candidate domains. `K0` should be larger than the number of domains you expect,
+so that each candidate domain lies inside one true domain; SigDoTS then decides which candidate
+domains to merge. Here we use `K0 = 5` for three true domains.
+
+The candidate domains are made by BANKSY by default, which needs the Bioconductor package
+Banksy. For this simulated example we use k-means on the first 30 principal components
+(`cluster_method = "kmeans"`), which needs no other package.
 
 ```{r run}
-fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5)
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 ```
 
 While it runs, SigDoTS prints one line per test: where in the tree the test is, how many
@@ -85,10 +88,9 @@ n spots is `alpha * (m - 1) / (n - 1)` (here `alpha = 0.05` and n = 900), which 
 probability of any false split in the whole tree at most `alpha`. Every column is explained
 in `?summary.sigdots`.
 
-By default each test simulates 10 datasets, raised for a test to the smallest number with
-which the p-value can reach the level (19 at the first test), and stops as soon as the
-decision cannot change. With so few datasets a p-value takes only a few values; the decision
-is what the test establishes. Finer p-values cost more time (`B_min`, `B_max`).
+By default each test simulates at least 20 and at most 120 datasets (`B_min`, `B_max`), more
+where the p-value could not otherwise reach the test's level, and stops as soon as the decision
+cannot change: a split that is clearly not significant stops after 20.
 
 The table is also returned as a data frame:
 
@@ -110,7 +112,7 @@ every spot into the object.
 
 ## Plots
 
-`plot()` draws four kinds of plots, all ggplot2 objects that you can modify as usual.
+`plot()` draws three kinds of plots, all ggplot2 objects that you can modify as usual.
 
 The final domains, with the domain numbers and the boundaries between domains:
 
@@ -131,35 +133,19 @@ The split tree, with each test's decision, p-value and level:
 plot(fit, type = "tree")
 ```
 
-The spatial correlation of the noise, as SigDoTS estimated it at the first test for the
-single-domain model: the points are the correlation between pairs of spots at each distance
-(in units of the distance between neighbouring spots), after removing each candidate domain's
-mean and averaged over genes; the line is what the fitted model gives. `eta` is the share of
-the noise variance that is spatially correlated and `ell` how far the correlation reaches;
-here both are close to the values the data were simulated with (0.5 and 3). The line following
-the points means the model describes the spatial correlation of the data. `test = ` draws
-the same plot for another test of the tree.
-
-```{r plot-correlogram, fig.width = 7, fig.height = 4.2}
-plot(fit, type = "correlogram")
-```
-
 ## Reproducibility
 
 The same data, arguments and `seed` (default 1) give the same result, whatever the number
 of cores (`n_cores`). SigDoTS does not change the random-number state of your session.
 
-## When a part of the tree cannot be tested
+## Simulated datasets that cannot be used
 
-To estimate `eta` and `ell`, SigDoTS needs enough pairs of spots from the same candidate domain
-at several distances: at least 4 distance bins with at least 200 such pairs each. A part
-of the tree with very few spots (on a regular grid, fewer than about 80) does not have
-them. SigDoTS then leaves that part untested, still tests the rest of the tree, warns at
-the end, marks the part `[!] NOT TESTED` in the tree, and gives its spots no domain
-(`NA` in `domains()`). Using fewer candidate domains (a smaller `K0`) makes the parts larger.
-A part is also left untested when, among its simulated datasets, those whose top split leaves
-fewer than `min_child_size` spots on a side outnumber the valid ones; `vignette("faq")`
-explains when this happens.
+Every simulated dataset goes through the same clustering and tree building as the data. Some
+give no testable split: their candidate domains cannot all be joined along the links between
+neighbouring spots, or a side of their top split has fewer than `min_child_size` spots. Such a
+simulated dataset is invalid; it is not counted, and the next one is drawn, up to a limit.
+`summary()` lists the tests where this happened and why; `vignette("faq")` explains when it
+does.
 
 ## Next
 

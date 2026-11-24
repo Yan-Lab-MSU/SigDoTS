@@ -10,16 +10,16 @@ sigdots(
   K0 = NULL,
   genes = NULL,
   assay = NULL,
-  cluster_method = c("kmeans", "bayesspace", "banksy"),
+  cluster_method = c("banksy", "kmeans", "bayesspace"),
   candidate_labels = NULL,
   cluster_args = list(),
-  n_pcs = 15,
-  spatial_method = c("vecchia", "exact"),
+  n_pcs = 30,
+  spatial_method = c("auto", "exact", "vecchia"),
   vecchia_neighbors = 60,
   alpha = 0.05,
   pvalue_method = c("monte_carlo", "normal_adaptive"),
-  B_min = 10,
-  B_max = 10,
+  B_min = 20,
+  B_max = 120,
   normal_n_initial = 10,
   normal_n_refine = 50,
   n_cores = 1,
@@ -55,10 +55,9 @@ larger variance has more weight in the principal components and in the split sta
 
 \item{coords}{The positions of the spots: a matrix or data frame with one row per spot, in
 the same order as the rows of \code{x} (or, for an object, with the spot identifiers as row
-names), and two columns (x and y). Any unit can be used: SigDoTS measures distances in
-units of the typical distance between neighbouring spots (the median distance from a spot
-to its nearest other spot). Required for a matrix \code{x}; for an object it replaces the
-positions stored in the object.}
+names), and two columns (x and y). Any unit can be used: the distances that matter are
+compared with the distances between neighbouring spots of the same sample. Required for a
+matrix \code{x}; for an object it replaces the positions stored in the object.}
 
 \item{K0}{The number of candidate domains, a whole number from 2 up and smaller than the
 number of spots. SigDoTS merges candidate domains into domains and never splits a
@@ -79,13 +78,15 @@ character string. \code{NULL} (the default) means the Seurat object's default as
 \item{cluster_method}{How the spots are divided into the \code{K0} candidate domains, and, in
 every test, how each simulated dataset is divided into candidate domains. One of
 \itemize{
-\item \code{"kmeans"} (the default): k-means clustering of the first \code{n_pcs} principal components
-of \code{x} (10 random starts, at most 100 iterations). Fast; it groups spots by expression
-only, so on real tissue its candidate domains can be scattered across the section.
-\item \code{"banksy"}: the BANKSY method, which clusters each spot by its own expression together
-with the average expression of its neighbours and so gives spatially coherent candidate
-domains (k-means on the BANKSY principal components). Used in the SigDoTS paper for real
-tissue. Needs the Bioconductor package Banksy (R 4.4 or later).
+\item \code{"banksy"} (the default): the BANKSY method, which clusters each spot by its own
+expression together with the average expression of its neighbours and so gives spatially
+coherent candidate domains (k-means on the BANKSY principal components). Used in the
+SigDoTS paper for real tissue. Needs the Bioconductor package Banksy (R 4.4 or later);
+\code{sigdots()} stops with the installation command when it is missing.
+\item \code{"kmeans"}: k-means clustering of the first \code{n_pcs} principal components of \code{x} (10
+random starts, at most 100 iterations). Fast and needs no other package; it groups spots
+by expression only, so on real tissue its candidate domains can be scattered across the
+section.
 \item \code{"bayesspace"}: the BayesSpace method, a Bayesian model with a spatial prior designed for
 the regular spot arrays of Visium and ST. Needs the Bioconductor package BayesSpace; it
 runs once for every simulated dataset, which makes it slow.
@@ -96,8 +97,8 @@ vector with one label per spot (numbers, character strings or a factor, in the o
 spots, without missing values), or, for an object, the name of a metadata column that holds
 them (for example \code{"seurat_clusters"}). The tree is then built from these labels and \code{K0}
 is their number of distinct values. The simulated datasets are still divided with
-\code{cluster_method}, so the test is calibrated for labels made by that method: when your labels
-come from BANKSY or BayesSpace, set \code{cluster_method = "banksy"} or \code{"bayesspace"} as well.
+\code{cluster_method}, so the test is calibrated for labels made by that method: set
+\code{cluster_method} to the method your labels come from.
 \code{NULL} (the default) means the candidate domains are made with \code{cluster_method}.}
 
 \item{cluster_args}{A named list of settings passed to BANKSY or BayesSpace (not used for
@@ -108,25 +109,28 @@ k-means). For \code{"banksy"}: \code{lambda} (the weight of the neighbourhood, 0
 (5000 MCMC iterations), \code{burn.in} (100) and \code{gamma} (3). \code{list()} (the default) uses all
 these defaults.}
 
-\item{n_pcs}{The number of principal components of \code{x} (a whole number, 15 by default) used
-by k-means to make the candidate domains, and to compute the mean of each candidate domain
-when the candidate domains are merged into the tree. The split statistic itself uses all
+\item{n_pcs}{The number of principal components of \code{x} (a whole number, 30 by default) used
+to compute the mean of each candidate domain when the candidate domains are merged into the
+tree, and by k-means to make the candidate domains. The split statistic itself uses all
 genes.}
 
-\item{spatial_method}{How the spatial covariance of the simulated data is computed:
+\item{spatial_method}{How the spatial covariance of the single-domain model is computed at
+each test:
 \itemize{
-\item \code{"vecchia"} (the default): the Vecchia approximation, in which each spot depends directly
-only on its \code{vecchia_neighbors} nearest spots. Memory and time grow in proportion to the
-number of spots, so it can be used for any sample size.
-\item \code{"exact"}: the exact computation, which stores and decomposes a matrix with one row and
-one column per spot of the part being tested. Its memory grows with the square of the
-number of spots and its time with the cube; the run stops before it starts if a test would
-need more memory than \code{max_exact_memory_gib} of \code{\link[=sigdots_control]{sigdots_control()}}.
+\item \code{"auto"} (the default): the full matrix when its estimated peak memory is at most
+\code{max_exact_memory_gib} of \code{\link[=sigdots_control]{sigdots_control()}} (16 GiB, which holds up to about 19,800
+spots in the part being tested), and the Vecchia approximation otherwise.
+\item \code{"exact"}: always the full matrix, which has one row and one column per spot of the part
+being tested. Its memory grows with the square of the number of spots and its time with
+the cube; the run stops if a test would need more memory than \code{max_exact_memory_gib}.
+\item \code{"vecchia"}: always the Vecchia approximation, in which each spot depends directly only
+on its \code{vecchia_neighbors} nearest spots. Memory and time grow in proportion to the
+number of spots.
 }}
 
-\item{vecchia_neighbors}{For \code{spatial_method = "vecchia"}: the number of nearest spots each
-spot depends on (a whole number, 60 by default). More is closer to the exact computation
-and slower.}
+\item{vecchia_neighbors}{For the Vecchia approximation: the number of nearest spots each
+spot depends on (a whole number, 60 by default). More is closer to the full matrix and
+slower.}
 
 \item{alpha}{The significance level for the whole tree, a number between 0 and 1 (0.05 by
 default): the probability that the result contains any false split is at most \code{alpha}. A
@@ -147,32 +151,30 @@ multiplied by \code{normal_band} (see \code{\link[=sigdots_control]{sigdots_cont
 uses 10 or 50 simulated datasets with the defaults, whatever its level, whereas a
 Monte Carlo test needs about \code{1 / level} of them to keep a split; it is therefore
 much faster for the lower tests of a large tree. It relies on the simulated statistics
-having roughly a normal distribution, and on their mean and standard deviation, estimated
-from few datasets.
+having roughly a normal distribution, and on their mean and standard deviation, computed
+from few datasets. It is the only option that trades accuracy for speed.
 }}
 
 \item{B_min, B_max}{For \code{pvalue_method = "monte_carlo"}: the smallest and the largest number
-of simulated datasets for one test (whole numbers with \verb{1 <= B_min <= B_max}, both 10 by
-default).
+of simulated datasets for one test (whole numbers with \verb{1 <= B_min <= B_max}; 20 and 120 by
+default, the values the SigDoTS paper uses for experimental data; its simulations use 10
+and 50).
 \itemize{
 \item A test simulates at least \code{B_min} datasets and stops as soon as its decision can no
 longer change, so a split that is clearly not significant stops early.
 \item When \code{1 / (B_max + 1)} is larger than the test's level, the p-value could never reach
-the level; \code{B_max} is then raised for that test to \code{ceiling(1 / level) - 1} (19 at the
-level 0.05), up to \code{B_cap} of \code{\link[=sigdots_control]{sigdots_control()}}.
-\item With the defaults, every test therefore uses the smallest number of simulated datasets
-that can establish its decision, as in the SigDoTS paper's simulations: a split is kept
-only when the data split more clearly than every simulated dataset.
-\item Larger values give finer p-values and a better chance of keeping a true split that is
-only moderately clear; the run time grows in proportion. The error guarantee holds for
-any values.
+the level; \code{B_max} is then raised for that test to \code{ceiling(1 / level) - 1}, up to
+\code{B_cap} of \code{\link[=sigdots_control]{sigdots_control()}}.
+\item Only valid simulated datasets are counted; see step 8 of "How SigDoTS works".
+\item Larger values give finer p-values; the run time grows in proportion. The error guarantee
+holds for any values.
 }}
 
 \item{normal_n_initial, normal_n_refine}{For \code{pvalue_method = "normal_adaptive"}: the number
 of simulated datasets every test starts with (a whole number from 2 up, 10 by default), and
 the number it uses in all when its first p-value is near the level (a whole number not
 smaller than \code{normal_n_initial}, 50 by default). The defaults are those described in the
-SigDoTS paper. Larger values make the estimated mean and standard deviation more precise.}
+SigDoTS paper. Larger values make the mean and standard deviation more precise.}
 
 \item{n_cores}{The number of CPU cores used to simulate and cluster the datasets of each
 test in parallel (a whole number, 1 by default). The result does not depend on it. On
@@ -193,18 +195,13 @@ prints nothing; \code{2} prints the detailed progress of every computation.}
 \value{
 An object of class \code{"sigdots"}. Read it with \code{print(fit)} (the split tree),
 \code{summary(fit)} (the settings and one row per test; see \code{\link[=summary.sigdots]{summary.sigdots()}}), \code{\link[=domains]{domains()}}
-(the domain of every spot as a table), \code{plot(fit)} (maps, the tree and the spatial
-correlation; see \code{\link[=plot.sigdots]{plot.sigdots()}}) and \code{\link[=add_domains]{add_domains()}} (writes the domains into a Seurat or
+(the domain of every spot as a table), \code{plot(fit)} (maps and the tree; see
+\code{\link[=plot.sigdots]{plot.sigdots()}}) and \code{\link[=add_domains]{add_domains()}} (writes the domains into a Seurat or
 SpatialExperiment object). For programming, the object is a list with these components:
 \describe{
 \item{\code{domains}}{Integer vector, one value per spot in the order of the input: the
-domain of the spot, numbered 1, 2, ... from left to right in the printed tree; \code{NA} for
-a spot in a part of the tree that could not be tested.}
+domain of the spot, numbered 1, 2, ... from left to right in the printed tree.}
 \item{\code{domain_nodes}}{The node numbers of the domains, in the order of their numbers.}
-\item{\code{untested_nodes}, \code{untested_spot_node}}{The node numbers of the parts that could
-not be tested (their spatial parameters could not be estimated, or too many of their
-simulated datasets had a top split with a side smaller than \code{min_child_size}), and,
-for every spot, the node number of the untested part it lies in (\code{NA} otherwise).}
 \item{\code{candidate_domains}, \code{candidate_names}}{The candidate domain of every spot,
 numbered 1 to \code{K0}, and the name of each candidate domain (your own label when
 \code{candidate_labels} was given).}
@@ -219,28 +216,24 @@ spots under each node, and the candidate domains under each node.}
 \item{\code{tests}}{A data frame with one row per node the testing reached, from the top, with
 the columns of \code{summary(fit)$tests} and more: \code{parent}, \code{left_spots}, \code{right_spots},
 \code{tested}, \code{skip_reason}, \code{null_median} (median statistic of the simulated datasets),
-\code{null_max} (the largest number of simulated datasets the test could have used),
-\code{null_replaced} (simulated datasets replaced because their top split left fewer than
-\code{min_child_size} spots on a side; they are not counted in \code{null_used}),
-\code{clearer} (simulated datasets that split at least as clearly as the data),
-\code{stop_reason}, \code{p_initial} and \code{refined} (normal approximation: the p-value from the
-first datasets, and whether more were simulated), \code{ell} and \code{eta} (the estimated
-spatial parameters), five flags for estimates at the ends of their ranges
-(\code{ell_at_lower_end}, \code{ell_at_upper_end}, \code{ell_capped}, \code{eta_at_lower_bound},
-\code{eta_at_upper_bound}), \code{backend} and \code{vecchia_neighbors} (the spatial computation),
-\code{pieces} (sizes of separate pieces, see \code{\link[=summary.sigdots]{summary.sigdots()}}), and, for a part whose
-spatial parameters could not be estimated, \code{spatial_fit_reason},
-\code{spatial_fit_usable_bins} and \code{min_pairs_per_bin}.}
-\item{\code{null_statistics}}{A list named by node number: the split statistics of the
+\code{null_max} (the number of valid simulated datasets the test could have used),
+\code{null_drawn} (simulated datasets drawn), \code{null_replaced} (invalid ones, replaced and
+not counted in \code{null_used}), \code{null_invalid_reasons} (why they were invalid),
+\code{limit_reached} (the limit on extra draws was reached before the test had \code{null_max}
+valid ones), \code{null_kmeans_fallback} (valid ones on which k-means took the place of the
+clustering method), \code{clearer} (simulated datasets that split at least as clearly as the
+data), \code{stop_reason}, \code{p_initial} and \code{refined} (normal approximation: the p-value from
+the first datasets, and whether more were simulated), \code{ell} (the length scale of the
+spatial correlation used at the test, in the unit of \code{coords}), \code{backend} and
+\code{vecchia_neighbors} (the spatial computation) and \code{pieces} (sizes of separate pieces,
+see \code{\link[=summary.sigdots]{summary.sigdots()}}).}
+\item{\code{null_statistics}}{A list named by node number: the split statistics of the valid
 simulated datasets of each test, in the order they were simulated.}
-\item{\code{correlograms}}{A list named by node number: for each test, a data frame with the
-spatial correlation at each distance (\code{distance} in spot spacings, \code{correlation}
-observed, \code{fitted} by the model, \code{pairs} used), as drawn by
-\code{plot(fit, type = "correlogram")}.}
 \item{\code{coords}, \code{spot_ids}, \code{n_spots}, \code{n_genes}}{The positions and identifiers of the
 spots, and the size of the data.}
-\item{\code{spot_pieces}}{The sizes of the separate pieces of the spots' nearest-neighbour
-graph (one number when all spots are connected).}
+\item{\code{spot_pieces}}{\code{NULL}, or, when the candidate domains could not all be joined along
+the nearest-neighbour links because the spots form separate pieces, the sizes of those
+pieces (they were then joined by their closest spots; see step 7 below).}
 \item{\code{settings}}{A list of the arguments used, including \code{control}.}
 \item{\code{call}, \code{elapsed_sec}, \code{version}}{The call, the run time in seconds and the
 version of SigDoTS.}
@@ -283,20 +276,20 @@ finds even in data with only one domain.
 \item \strong{The single-domain model.} In the model, every spot of the part has the same mean
 expression, and the noise is correlated both between genes and between nearby spots.
 \itemize{
-\item The spatial correlation is described by two numbers estimated from the part's own data:
-\code{eta}, the share of the noise variance that is spatially correlated (from \code{eta_min} to
-1), and \code{ell}, the distance over which the correlation reaches (Matérn 3/2 correlation
-function, in spot spacings).
-\item They are estimated from pairs of spots in the same candidate domain, so that differences
-between candidate domains are not taken for spatial correlation: after the mean of each
-candidate domain is removed, the correlation between such pairs at each distance is
-matched to the correlation the model predicts (\code{plot(fit, type = "correlogram")} shows
-both).
-\item The correlation between genes is then estimated from the data, with the candidate-domain
-means and the fitted spatial correlation removed, as a few strong components (at most
+\item The spatial correlation is specified in advance, not estimated from the expression
+values: a Matérn 3/2 correlation function of the distance between two spots, whose
+length scale is the median distance from a spot of the part to its fifth-nearest spot
+of the part (\code{ell_neighbor} of \code{\link[=sigdots_control]{sigdots_control()}}). The correlation therefore reaches
+the adjacent spots only (it is 0.48 between adjacent spots of a Visium array).
+Within one section, spatial correlation over a longer range cannot be told apart from
+a difference between domains, so the range has to be stated in advance; variation over
+a longer range counts as a difference between domains.
+\item The correlation between genes is estimated from the data of the part, with the part's
+mean and the specified spatial correlation removed, as a few strong components (at most
 \code{r_cap}) plus independent noise of equal variance.
 \item Simulating from the model needs a factor of the spatial covariance matrix of the part's
-spots, computed exactly or with the Vecchia approximation (\code{spatial_method}).
+spots, computed from the full matrix or with the Vecchia approximation
+(\code{spatial_method}).
 }
 \item \strong{The decision.} The p-value (\code{pvalue_method}) is compared with the level of the test,
 \code{alpha * (m - 1) / (n - 1)} for a part of m of the n spots. If it is at most the level,
@@ -305,18 +298,21 @@ these levels, the probability that any kept split is false (the family-wise erro
 at most \code{alpha} (the scheme of Kimes et al., 2017).
 \item \strong{Parts that are not tested.} A part with fewer than \code{min_node_size} spots, a part whose
 split would leave fewer than \code{min_child_size} spots on a side, and a single candidate
-domain are domains without a test. A part where the spatial parameters cannot be estimated
-(too few pairs of spots in the same candidate domain) is left untested together with
-everything below it, and its spots get no domain (\code{NA}); \code{sigdots()} warns. Where the
-spots of a part fall into separate pieces on the nearest-neighbour graph, the pieces are
-joined by their closest spots before the trees are built (see \code{\link[=summary.sigdots]{summary.sigdots()}}).
-\item \strong{Simulated datasets with a too-small split.} The data's split is tested only when both
-of its sides have at least \code{min_child_size} spots, so the same is asked of every
-simulated dataset: one whose top split leaves fewer spots on a side is replaced by the
-next one in seed order and is not counted, and the test still uses its number of
-simulated datasets (\code{summary()} lists how many were replaced). If the replaced ones
-outnumber the valid ones, the part is left untested together with everything below it,
-and its spots get no domain (\code{NA}); \code{sigdots()} warns.
+domain are domains without a test. If the candidate domains cannot all be joined along the
+nearest-neighbour links because the spots form separate pieces (tissue in several parts),
+the pieces are joined by their closest spots before the tree is built (see
+\code{\link[=summary.sigdots]{summary.sigdots()}}).
+\item \strong{Invalid simulated datasets.} A simulated dataset is valid when the candidate pipeline
+gives a testable top split on it. It is invalid when its candidate domains cannot all be
+joined along the nearest-neighbour links, when a side of its top split has fewer than
+\code{min_child_size} spots, or when the pipeline fails on it in another way. An invalid one
+is not counted, and the next one in seed order is drawn, up to
+\code{max(20, ceiling(B / 4))} extra draws for a test that uses up to \code{B} valid ones. If that
+limit is reached, the p-value is computed from the valid ones and the split is kept only
+if it is at most the level; if none is valid, the part is a domain without a test.
+\code{summary()} lists how many were invalid and why. When \code{cluster_method} is BANKSY or
+BayesSpace and the method fails on a simulated dataset, k-means takes its place there
+(\code{kmeans_fallback} of \code{\link[=sigdots_control]{sigdots_control()}}).
 }
 }
 
@@ -325,65 +321,61 @@ and its spots get no domain (\code{NA}); \code{sigdots()} warns.
 \code{K0} must be larger than the number of domains you expect, and fine enough that every
 candidate domain lies inside one true domain, because a candidate domain that straddles two
 true domains can never be split. About twice the expected number of domains is a reasonable
-start. A very large \code{K0} makes the lower parts of the tree small: the spatial parameters need
-about 80 or more spots in a part (on a regular grid of spots), and small parts have small
+start. A very large \code{K0} makes the lower parts of the tree small, and small parts have small
 levels, so a Monte Carlo test there needs many simulated datasets to keep a split.
 }
 
 \section{Run time and memory}{
 
-Measured on simulated data with 2,000 genes and three domains (\code{K0 = 5}, exact computation,
-10 cores; peak memory of the whole run): 900 spots, 32 seconds and 3.5 GiB; 2,500 spots,
-4.3 minutes and 6.1 GiB; 10,000 spots, 18 minutes and 19.8 GiB. With the default Vecchia
-approximation, 2,500 spots took a median of 4.0 minutes (three domains) and 1.4 minutes (one
-domain) on 10 cores. Beyond about 20,000 spots use the Vecchia approximation: the exact
-computation at 50,176 spots took 12 hours and 206 GiB. The estimation of the spatial
-parameters computes the distances between all pairs of spots of the part being tested, so
-its memory grows with the square of the number of spots whatever \code{spatial_method} is: one
-estimation with 200 genes on a part of 10,000 spots used 2.1 GiB, of 19,881 spots 7.4 GiB,
-and of 40,000 spots 29 GiB.
+Almost all of the time goes into the simulated datasets, each of which is clustered as the
+data were; a test uses up to \code{B_max} of them, or more where its level requires it. Measured
+with BANKSY candidate domains (\code{K0 = 15}) on one core, as time per simulated dataset and peak
+memory of the R process, by the number of spots or cells in the part being tested: 1,189,
+1.3 seconds and at most 2.6 GiB; 3,784, 5.5 seconds and at most 3.3 GiB; 13,690, 30 seconds
+and at most 14.6 GiB; 25,343 (Vecchia approximation), 45 seconds and at most 10.3 GiB;
+365,416 (a whole Xenium section, Vecchia approximation), 10.1 minutes and 92 GiB. Every
+core holds its own copy of the data, so choose \code{n_cores} by the memory available; on the
+25,343-cell part, 4 cores were 2.9 times as fast as one, 8 cores 4.4 times and 16 cores
+6.1 times. \code{pvalue_method = "normal_adaptive"} reduces the number of simulated datasets of
+the lower tests of a large tree.
 }
 
 \section{Warnings at the end of a run}{
 
 \itemize{
-\item \emph{The spatial parameters could not be estimated at ... part(s) of the tree}: a part has
-too few spots for the estimation; it is marked \verb{[!] NOT TESTED} and its spots get no
-domain (\code{NA}). A smaller \code{K0} makes the parts larger.
-\item \emph{The simulated datasets whose top split left fewer than min_child_size spots on a side
-outnumbered the valid ones}: the part is marked \verb{[!] NOT TESTED} and its spots get no
-domain (\code{NA}). This happens where the spots of a part lie in many small separate pieces;
-see \code{vignette("faq")}.
-\item \emph{The estimated spatial range ell is at the upper end of its allowed range}: the true
-range may be longer, which can make splits easier to keep; rerun with a wider \code{ell_range} in
-\code{\link[=sigdots_control]{sigdots_control()}}.
+\item \emph{No simulated dataset gave a testable split at ... part(s) of the tree}: the part is
+reported as a domain without a test; the message gives the most frequent reason.
+\item \emph{The limit on extra draws was reached at ... test(s)}: many simulated datasets were
+invalid there, and the p-value comes from fewer valid ones than planned. This happens where
+the spots of a part lie in many small separate pieces; see \code{vignette("faq")}.
+\item \emph{k-means took the place of the clustering method on ... simulated datasets}: the
+clustering method failed there.
 \item \emph{The test would need more than B_cap simulated datasets}: raise \code{B_cap} in
 \code{\link[=sigdots_control]{sigdots_control()}}, or accept that part as a domain.
 }
 
 Before computing anything, \code{sigdots()} checks its input and stops with a message that names
 the argument at fault (for example, when \code{x} has as many columns as \code{coords} has rows, it
-suggests \code{t(x)}). A simulated dataset that fails also stops the run, rather than being
-dropped (one whose top split is too small has not failed: it is replaced, as described
-above). Every message is explained in \code{vignette("faq")}.
+suggests \code{t(x)}). A failure of the clustering method on the observed data stops the run.
+Every message is explained in \code{vignette("faq")}.
 }
 
 \examples{
 \donttest{
-# about 20 seconds on one core
-fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5)
+# k-means candidate domains need no other package; about 20 seconds on one core
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 fit
 summary(fit)
 table(domain = domains(fit)$domain, true_region = sigdots_example$region)
 plot(fit)
 plot(fit, type = "tree")
 
-# more simulated datasets per test (finer p-values), on 2 cores
-fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5,
-                B_min = 50, B_max = 50, n_cores = 2)
+# fewer simulated datasets per test, on 2 cores
+fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+                B_min = 10, B_max = 50, n_cores = 2)
 
 # the normal approximation of the p-value
-fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5,
+fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
                 pvalue_method = "normal_adaptive")
 summary(fit3)
 }

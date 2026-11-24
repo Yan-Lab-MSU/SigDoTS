@@ -1,4 +1,4 @@
-# spaSigClust v0.2.5.8HC -- Tree Utilities (label-level)
+# SigDoTS tree utilities (candidate-domain level)
 # Multi-cluster SHC-style utilities:
 # kNN spot graph, retained-component label adjacency, label-level constrained HC,
 # and tree bookkeeping helpers.
@@ -264,7 +264,22 @@ compute_region_centroids_pca <- function(X, region_members, pca_dims = 30L) {
   d <- min(as.integer(pca_dims), ncol(X), nrow(X) - 1L)
   if (d < 1L) stop("Invalid PCA dimension; check node size and pca_dims.")
 
-  pr <- stats::prcomp(X, center = TRUE, scale. = FALSE, rank. = d)
+  if (d < 0.5 * min(dim(X))) {
+    # Truncated PCA (top d components only). Scores match prcomp's up to sign, which does not
+    # change centroid distances or Ward merges. Deterministic start vector: no draws from the
+    # global RNG stream.
+    v0 <- cos(seq_len(ncol(X)) * 0.7071) + 0.1
+    # prcomp_irlba warns that `tol` goes to irlba (intended); muffle only that.
+    pr <- withCallingHandlers(
+      irlba::prcomp_irlba(X, n = d, center = TRUE, scale. = FALSE,
+                          tol = 1e-10, maxit = 2000L, v = v0 / sqrt(sum(v0^2))),
+      warning = function(w) {
+        if (grepl("truncation argument", conditionMessage(w))) invokeRestart("muffleWarning")
+      }
+    )
+  } else {
+    pr <- stats::prcomp(X, center = TRUE, scale. = FALSE, rank. = d)
+  }
   Z <- pr$x[, seq_len(d), drop = FALSE]
 
   R <- length(region_members)

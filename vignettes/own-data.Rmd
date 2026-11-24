@@ -59,7 +59,7 @@ obj[["slice1"]] <- CreateFOV(CreateCentroids(data.frame(sigdots_example$coords, 
 obj <- NormalizeData(obj, verbose = FALSE)                       # the "data" layer SigDoTS uses
 obj <- FindVariableFeatures(obj, nfeatures = 150, verbose = FALSE)   # the genes SigDoTS uses
 
-fit <- sigdots(obj, K0 = 5, verbose = FALSE)
+fit <- sigdots(obj, K0 = 5, cluster_method = "kmeans", verbose = FALSE)
 fit
 obj <- add_domains(obj, fit)       # adds obj$sigdots_domain and obj$sigdots_candidate_domain
 table(obj$sigdots_domain, sigdots_example$region)
@@ -84,7 +84,7 @@ spe <- SpatialExperiment(assays = list(counts = counts), spatialCoords = sigdots
 spe <- logNormCounts(spe)                                        # the "logcounts" assay SigDoTS uses
 hvg <- getTopHVGs(modelGeneVar(spe), n = 150)                    # the genes SigDoTS uses
 
-fit <- sigdots(spe, K0 = 5, genes = hvg, verbose = FALSE)
+fit <- sigdots(spe, K0 = 5, genes = hvg, cluster_method = "kmeans", verbose = FALSE)
 fit
 spe <- add_domains(spe, fit)       # adds colData(spe)$sigdots_domain and $sigdots_candidate_domain
 table(colData(spe)$sigdots_domain, sigdots_example$region)
@@ -106,7 +106,7 @@ positions in `obsm["spatial"]`, which becomes `reducedDim(sce, "spatial")`.
 # counts: genes x spots, raw; xy: spots x 2, rows in the same order as the columns of counts
 x <- sigdots_prepare(counts, n_genes = 150)   # log(1 + counts per 10,000), 150 most variable genes
 dim(x)
-fit <- sigdots(x, sigdots_example$coords, K0 = 5, verbose = FALSE)
+fit <- sigdots(x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans", verbose = FALSE)
 fit
 ```
 
@@ -131,8 +131,8 @@ domains, but it cannot split one.
 number of domains you expect (twice as many is a reasonable start):
 
 ```r
-fit <- sigdots(x, coords, K0 = 10)                                   # k-means (default)
-fit <- sigdots(x, coords, K0 = 10, cluster_method = "banksy")        # needs Banksy
+fit <- sigdots(x, coords, K0 = 10)                                   # BANKSY (default; needs Banksy)
+fit <- sigdots(x, coords, K0 = 10, cluster_method = "kmeans")        # k-means, no other package
 fit <- sigdots(x, coords, K0 = 10, cluster_method = "bayesspace")    # needs BayesSpace
 ```
 
@@ -152,10 +152,10 @@ with `cluster_method`, because SigDoTS must apply a clustering procedure to them
 is therefore calibrated for labels made the way `cluster_method` makes them; when your
 labels come from a very different method, keep this in mind when you read the p-values.
 
-**Size of the parts.** Every tested part of the tree needs enough spots for the spatial
-parameters to be estimated (on a regular grid, about 80 or more). With many small candidate
-domains, the lower parts of the tree may be too small; SigDoTS then leaves them untested
-and warns. A smaller `K0` avoids this.
+**Size of the parts.** A part with fewer than 20 spots, or whose split would leave fewer than
+10 spots on a side, is not tested and is reported as a domain. With many small candidate
+domains, the lower parts of the tree are small and have small levels, so their tests need
+many simulated datasets. A smaller `K0` avoids this.
 
 **A region of interest.** SigDoTS can be run on any subset of spots, for example one
 anatomical layer, to ask whether that layer has substructure. Subset `x` and `coords` to
@@ -163,60 +163,58 @@ the spots of the region and run as usual.
 
 ## 3. Exact or approximate spatial computation
 
-The simulated datasets need the spots' spatial correlation matrix, an n x n matrix for a
-part of the tree with n spots.
+The simulated datasets need a factor of the spots' spatial correlation matrix, an n x n matrix
+for a part of the tree with n spots.
 
-* `spatial_method = "vecchia"` (default): the Vecchia approximation with
-  `vecchia_neighbors = 60` neighbours. Memory and time grow roughly linearly with n.
-* `spatial_method = "exact"`: the exact matrix and its eigendecomposition. Memory grows
-  with n^2 (about 16 GiB at 20,000 spots) and time faster still. SigDoTS stops before a
-  test whose estimated memory exceeds `sigdots_control(max_exact_memory_gib = 16)`; raise
-  it if your machine has more memory.
+* `spatial_method = "auto"` (default): the full matrix when a test's estimated peak memory is
+  at most `sigdots_control(max_exact_memory_gib = 16)`, which holds up to about 19,800 spots
+  in the part being tested, and the Vecchia approximation above. Raise the limit if your
+  machine has more memory.
+* `spatial_method = "exact"`: always the full matrix. Memory grows with n^2 and time faster
+  still; SigDoTS stops at a test whose estimated memory exceeds the limit.
+* `spatial_method = "vecchia"`: always the Vecchia approximation with `vecchia_neighbors = 60`
+  neighbours. Memory and time grow roughly linearly with n.
 
 ## 4. Run time, cores and memory
 
+Almost all of the time goes into the simulated datasets, each of which is clustered as the
+data were. A test uses up to `B_max = 120` of them, or more where its level requires it, and
+stops early when its decision cannot change.
+
+Measured with BANKSY candidate domains (`K0 = 15`) on one core, by the number of spots or
+cells in the part being tested:
+
+| Spots or cells in the part | Time per simulated dataset | Peak memory of the R process |
+|---:|---:|---:|
+| 1,189 | 1.3 s | at most 2.6 GiB |
+| 3,784 | 5.5 s | at most 3.3 GiB |
+| 13,690 | 30 s | at most 14.6 GiB |
+| 25,343 (Vecchia approximation) | 45 s | at most 10.3 GiB |
+| 365,416 (a whole Xenium section, Vecchia approximation) | 10.1 min | 92 GiB |
+
 * `n_cores` runs the simulated datasets of a test in parallel (Linux and macOS; on Windows
   SigDoTS uses one core). The result is the same for any number of cores.
-* The first test, on all spots, is the slowest; it uses 19 simulated datasets at
-  `alpha = 0.05`.
-
-Measured in the paper's scalability experiment (simulated data with 2,000 genes and three
-domains, `K0 = 5`, exact spatial computation, 10 cores; mean of 2 datasets per size; peak
-memory of the whole run including the 10 worker processes):
-
-| Spots | Run time | Peak memory |
-|---:|---:|---:|
-| 400 | 14 s | 2.7 GiB |
-| 900 | 32 s | 3.5 GiB |
-| 1,600 | 2.0 min | 5.3 GiB |
-| 2,500 | 4.3 min | 6.1 GiB |
-| 5,041 | 9.2 min | 9.6 GiB |
-| 10,000 | 18 min | 19.8 GiB |
-
-With the default Vecchia approximation, 2,500 spots took a median of 4.0 minutes on
-three-domain data and 1.4 minutes on one-domain data (10 cores, 680 datasets). At 50,176
-spots the exact computation took 12 hours and 206 GiB; use Vecchia there.
-
-Estimating the spatial parameters uses memory that grows with the square of the number of
-spots in a part of the tree, whatever the spatial method: measured for one estimate with
-200 genes, 0.31 GiB at 2,500 spots, 2.05 GiB at 10,000, 7.42 GiB at 19,881 and 28.99 GiB
-at 40,000. For very large samples, run SigDoTS on a computer with enough memory, or on a
-region of interest.
+* Every core holds its own copy of the data, so choose `n_cores` by the memory available. On
+  the 25,343-cell part, 4 cores were 2.9 times as fast as one, 8 cores 4.4 times, 16 cores
+  6.1 times and 32 cores 6.3 times: 4 to 8 cores give most of the gain.
+* `pvalue_method = "normal_adaptive"` uses 10 or 50 simulated datasets per test whatever the
+  level, which shortens the lower tests of a large tree.
 
 ## 5. Options you will rarely change
 
-`sigdots_control()` holds the remaining settings; the defaults are those used in the
-paper. The most likely to matter:
+`sigdots_control()` holds the remaining settings. The most likely to matter:
 
-* `ell_range = c(0.3, 40)`: the range of `ell` (in spot spacings) searched. If SigDoTS
-  warns that `ell` is at the upper end, rerun with a wider range, for example
-  `control = sigdots_control(ell_range = c(0.3, 80))`.
-* `min_node_size = 20`, `min_child_size = 8`: parts or sides smaller than this are not
+* `min_node_size = 20`, `min_child_size = 10`: parts or sides smaller than this are not
   tested.
+* `ell_neighbor = 5`: which nearest spot sets the length scale of the spatial correlation in
+  the single-domain model (the fifth: the correlation reaches the adjacent spots only).
+* `r_cap = 30`: the largest number of strong components kept in the gene covariance.
+* `kmeans_fallback = TRUE`: when BANKSY or BayesSpace fails on a simulated dataset, k-means
+  takes its place there.
 * `B_cap = 5000`: the largest number of simulated datasets for one test. A test on very
   few of very many spots has a tiny level and may need more; SigDoTS then warns.
 
-Other arguments of `sigdots()`: `alpha` (0.05), `B_min`, `B_max` (10 and 10), `n_pcs` (15),
+Other arguments of `sigdots()`: `alpha` (0.05), `B_min`, `B_max` (20 and 120), `n_pcs` (30),
 `seed` (1), and `pvalue_method` (`"monte_carlo"`, or `"normal_adaptive"` for a normal
 approximation of the p-value that needs fewer simulated datasets; see `?sigdots`).
 

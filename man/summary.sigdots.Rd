@@ -33,8 +33,8 @@ own code.
 \details{
 The printed summary has four parts: the settings (header lines), the number of domains, the
 split tree, and the tests table, followed, where they apply, by the tests in which simulated
-datasets were replaced, the parts that could not be tested, the parts whose spots fall into
-separate pieces, and a note when the candidate domains were supplied by you.
+datasets were invalid and replaced, the parts whose spots fall into separate pieces, and a
+note when the candidate domains were supplied by you.
 }
 \section{The header lines}{
 
@@ -42,8 +42,9 @@ separate pieces, and a note when the candidate domains were supplied by you.
 \item \code{Data}: the number of spots and genes, and, for an object, where the expression came from.
 \item \code{Start}: how the candidate domains were made (\code{cluster_method}, or "labels supplied by the
 user") and how many there are.
-\item \code{Spatial}: the computation of the spatial covariance (Vecchia approximation with its number
-of neighbours, or exact).
+\item \code{Spatial}: the computation of the spatial covariance (the full matrix, the Vecchia
+approximation with its number of neighbours, or the automatic choice between them by the
+memory a test needs).
 \item \code{Level}: \code{alpha}, the significance level for the whole tree.
 \item \code{P-values}: "Monte Carlo", or "normal approximation" with its numbers of simulated datasets
 (see \code{pvalue_method} in \code{\link[=sigdots]{sigdots()}}).
@@ -60,10 +61,9 @@ each side is tested in turn; \verb{no split} means they are not, and the part is
 \verb{=> DOMAIN k} marks a part that was not split further: it is the k-th domain, and the
 lines under it list the candidate domains it contains with their numbers of spots. A single
 candidate domain is never tested; when its parent is split, it is a domain by itself.
-\verb{[!] NOT TESTED} marks a part that could not be tested, because its spatial parameters could
-not be estimated or because too many of its simulated datasets had a top split with a side
-smaller than \code{min_child_size}; its spots get no domain. The tree is drawn with box-drawing
-characters, or with \verb{|--} and \verb{`--} where the console cannot show them.
+\verb{[!] NOT TESTED} marks a part for which no simulated dataset gave a testable split; it is
+reported as a domain. The tree is drawn with box-drawing characters, or with \verb{|--} and
+\verb{`--} where the console cannot show them.
 }
 
 \section{The tests table}{
@@ -78,10 +78,11 @@ numbers for those not tested. The columns:
 \item \code{statistic}: the split statistic of the data, between 0 and 1: the within-group sum of
 squares of the two sides of the split divided by the total sum of squares, over all genes.
 A smaller value means a clearer split;
-\item \code{null_used}: the number of simulated single-domain datasets the test used. A simulated
-dataset whose top split leaves fewer than \code{min_child_size} spots on a side is replaced by
-a new one and is not counted here; the summary lists the tests where this happened, with
-the number replaced;
+\item \code{null_used}: the number of valid simulated single-domain datasets the test used. An
+invalid one (its candidate domains cannot all be joined along the spot links, or a side of
+its top split has fewer than \code{min_child_size} spots) is replaced by a new one and is not
+counted here; the summary lists the tests where this happened, with the number replaced
+and the reasons;
 \item \code{p_value} (printed as \code{p}): the p-value of the test. With the Monte Carlo p-value it is
 (1 + the number of simulated datasets whose statistic was at most the observed one) /
 (1 + \code{null_used}), so with few simulated datasets it can take only a few values; the
@@ -92,31 +93,31 @@ of the simulated statistics; it is printed in scientific notation when below 0.0
 of n spots, which keeps the probability of any false split in the whole tree at most
 \code{alpha};
 \item \code{decision}: \code{split} when \code{p_value <= level}, \verb{no split} otherwise, or why the part was not
-tested: \verb{not tested: spatial fit} (the spatial parameters could not be estimated because
-the part has too few spots; its spots get no domain),
-\verb{not tested: simulated splits too small} (the simulated datasets whose top split left
-fewer than \code{min_child_size} spots on a side outnumbered the valid ones; its spots get no
-domain), \verb{not tested: too few spots} or
-\verb{not tested: a side too small} (smaller than \code{min_node_size} or \code{min_child_size} of
-\code{\link[=sigdots_control]{sigdots_control()}}; reported as a domain), \verb{not tested: B_cap too small} (the level is so
-small that more than \code{B_cap} simulated datasets would be needed; reported as a domain).
+tested: \verb{not tested: no valid simulated dataset} (none of the simulated datasets gave a
+testable split), \verb{not tested: too few spots} or \verb{not tested: a side too small} (smaller
+than \code{min_node_size} or \code{min_child_size} of \code{\link[=sigdots_control]{sigdots_control()}}),
+\verb{not tested: B_cap too small} (the level is so small that more than \code{B_cap} simulated
+datasets would be needed). A part that is not tested is reported as a domain.
 }
 }
 
 \section{Separate pieces}{
 
-The tree needs the spots of each tested part to be connected through their nearest-neighbour
-links (\code{k_nn} of \code{\link[=sigdots_control]{sigdots_control()}}). Where they fall into separate pieces (a layer cut by a
-fold of the tissue, or a few spots whose neighbours all belong to other candidate domains),
-SigDoTS joins each smaller piece to the rest by a link between their closest spots, repeatedly
-until all are connected, before it builds the trees of the data and of the simulated datasets.
-Nothing changes for parts whose spots are connected. \code{summary()} lists the parts where this
-happened, with the sizes of the pieces (for example "242, 49, 14 and 3 single spots").
+Candidate domains are merged along the nearest-neighbour links of their spots (\code{k_nn} of
+\code{\link[=sigdots_control]{sigdots_control()}}). The spots of a tested part may fall into separate pieces on these links
+(a layer cut by a fold of the tissue, or a few spots whose neighbours all belong to other
+candidate domains). \code{summary()} lists such parts with the sizes of their pieces (for example
+"242, 49, 14 and 3 single spots"). A simulated dataset in which a piece gets a candidate
+domain of its own cannot be arranged in a tree; it is invalid and is replaced. If the
+candidate domains of the data themselves cannot all be joined because the whole sample is in
+separate pieces, SigDoTS joins each smaller piece to the rest by a link between their closest
+spots before it builds the tree, and says so.
 }
 
 \examples{
 \donttest{
-fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, verbose = FALSE)
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+               verbose = FALSE)
 fit
 summary(fit)
 summary(fit)$tests

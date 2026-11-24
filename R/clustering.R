@@ -1,4 +1,4 @@
-# spaSigClust v0.2.5.8HC -- Clustering Utilities
+# SigDoTS clustering utilities
 # Thin adapters for deterministic clustering calls on spot-level matrices.
 # Supported backends: "bayesspace", "kmeans" (more can be added).
 
@@ -188,7 +188,8 @@ run_bayesspace_labels <- function(
   q,
   seed = 1L,
   pca_dims = 15L,
-  bayesspace_args = list()
+  bayesspace_args = list(),
+  allow_fallback = FALSE
 ) {
   if (q < 2L) stop("BayesSpace target q must be >= 2.")
 
@@ -196,7 +197,15 @@ run_bayesspace_labels <- function(
   have_sce <- requireNamespace("SingleCellExperiment", quietly = TRUE)
 
   if (!have_bs || !have_sce) {
-    stop("BayesSpace and SingleCellExperiment are required.")
+    if (!allow_fallback) {
+      stop("BayesSpace and SingleCellExperiment are required.")
+    }
+    labs <- .fallback_kmeans_labels(X = X, q = q, pca_dims = pca_dims, seed = seed)
+    return(list(
+      labels = labs,
+      method = "kmeans_fallback",
+      diagnostics = list(reason = "missing_bayesspace_or_sce")
+    ))
   }
 
   args <- bayesspace_args
@@ -240,7 +249,15 @@ run_bayesspace_labels <- function(
   )
 
   if (inherits(out, "error")) {
-    stop(sprintf("BayesSpace::spatialCluster failed: %s", out$message))
+    if (!allow_fallback) {
+      stop(sprintf("BayesSpace::spatialCluster failed: %s", out$message))
+    }
+    labs <- .fallback_kmeans_labels(X = X, q = q, pca_dims = pca_dims, seed = seed)
+    return(list(
+      labels = labs,
+      method = "kmeans_fallback",
+      diagnostics = list(reason = "bayesspace_failure", message = out$message)
+    ))
   }
 
   if (is.null(SummarizedExperiment::colData(out)$spatial.cluster)) {
@@ -269,7 +286,8 @@ run_banksy_labels <- function(
   q,
   seed = 1L,
   pca_dims = 15L,
-  banksy_args = list()
+  banksy_args = list(),
+  allow_fallback = FALSE
 ) {
   if (q < 2L) stop("BANKSY target q must be >= 2.")
 
@@ -277,13 +295,20 @@ run_banksy_labels <- function(
   have_sce <- requireNamespace("SingleCellExperiment", quietly = TRUE)
 
   if (!have_banksy || !have_sce) {
-    stop("Banksy and SingleCellExperiment are required.")
+    if (!allow_fallback) {
+      stop("Banksy and SingleCellExperiment are required.")
+    }
+    labs <- .fallback_kmeans_labels(X = X, q = q, pca_dims = pca_dims, seed = seed)
+    return(list(labels = labs, method = "kmeans_fallback",
+                diagnostics = list(reason = "missing_banksy_or_sce")))
   }
 
   lambda   <- banksy_args$lambda   %||% 0.2
   k_geom   <- banksy_args$k_geom   %||% 15L
   use_agf  <- isTRUE(banksy_args$use_agf)
   npcs     <- as.integer(banksy_args$npcs %||% min(pca_dims, 20L))
+  kmeans_nstart <- as.integer(banksy_args$kmeans_nstart %||% 1L)
+  kmeans_iter_max <- as.integer(banksy_args$kmeans_iter_max %||% 10L)
 
   X <- as.matrix(X)
   coords <- as.matrix(coords)
@@ -317,21 +342,30 @@ run_banksy_labels <- function(
                                  assay_name = "normcounts",
                                  algo = "kmeans",
                                  kmeans.centers = as.integer(q),
-                                 seed = seed)
+                                 seed = seed,
+                                 nstart = kmeans_nstart,
+                                 iter.max = kmeans_iter_max)
     cnames <- grep("^clust_", colnames(SummarizedExperiment::colData(se)), value = TRUE)
     if (length(cnames) == 0L) stop("No cluster column found in BANKSY output.")
     as.integer(SummarizedExperiment::colData(se)[[cnames[1]]])
   }), error = function(e) e)
 
   if (inherits(out, "error")) {
-    stop(sprintf("Banksy clustering failed: %s", out$message))
+    if (!allow_fallback) {
+      stop(sprintf("Banksy clustering failed: %s", out$message))
+    }
+    labs <- .fallback_kmeans_labels(X = X, q = q, pca_dims = pca_dims, seed = seed)
+    return(list(labels = labs, method = "kmeans_fallback",
+                diagnostics = list(reason = "banksy_failure", message = out$message)))
   }
 
   list(
     labels = out,
     method = "banksy",
     diagnostics = list(lambda = lambda, k_geom = k_geom,
-                       use_agf = use_agf, npcs = npcs)
+                       use_agf = use_agf, npcs = npcs,
+                       kmeans_nstart = kmeans_nstart,
+                       kmeans_iter_max = kmeans_iter_max)
   )
 }
 
@@ -347,7 +381,8 @@ run_clustering <- function(
   cluster_method = "kmeans",
   seed = 1L,
   pca_dims = 15L,
-  bayesspace_args = list()
+  bayesspace_args = list(),
+  allow_fallback = FALSE
 ) {
   cluster_method <- match.arg(cluster_method, choices = c("bayesspace", "kmeans", "banksy"))
 
@@ -364,12 +399,14 @@ run_clustering <- function(
     return(run_banksy_labels(
       X = X, coords = coords, q = q, seed = seed,
       pca_dims = pca_dims,
-      banksy_args = bayesspace_args
+      banksy_args = bayesspace_args,
+      allow_fallback = allow_fallback
     ))
   }
 
   run_bayesspace_labels(
     X = X, coords = coords, q = q, seed = seed,
-    pca_dims = pca_dims, bayesspace_args = bayesspace_args
+    pca_dims = pca_dims, bayesspace_args = bayesspace_args,
+    allow_fallback = allow_fallback
   )
 }

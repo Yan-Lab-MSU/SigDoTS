@@ -32,10 +32,9 @@
 #'   larger variance has more weight in the principal components and in the split statistic.
 #' @param coords The positions of the spots: a matrix or data frame with one row per spot, in
 #'   the same order as the rows of `x` (or, for an object, with the spot identifiers as row
-#'   names), and two columns (x and y). Any unit can be used: SigDoTS measures distances in
-#'   units of the typical distance between neighbouring spots (the median distance from a spot
-#'   to its nearest other spot). Required for a matrix `x`; for an object it replaces the
-#'   positions stored in the object.
+#'   names), and two columns (x and y). Any unit can be used: the distances that matter are
+#'   compared with the distances between neighbouring spots of the same sample. Required for a
+#'   matrix `x`; for an object it replaces the positions stored in the object.
 #' @param K0 The number of candidate domains, a whole number from 2 up and smaller than the
 #'   number of spots. SigDoTS merges candidate domains into domains and never splits a
 #'   candidate domain, so `K0` must be larger than the number of domains you expect, and large
@@ -51,13 +50,15 @@
 #'   `"data"` layer), or the `"logcounts"` assay of a SpatialExperiment object.
 #' @param cluster_method How the spots are divided into the `K0` candidate domains, and, in
 #'   every test, how each simulated dataset is divided into candidate domains. One of
-#'   * `"kmeans"` (the default): k-means clustering of the first `n_pcs` principal components
-#'     of `x` (10 random starts, at most 100 iterations). Fast; it groups spots by expression
-#'     only, so on real tissue its candidate domains can be scattered across the section.
-#'   * `"banksy"`: the BANKSY method, which clusters each spot by its own expression together
-#'     with the average expression of its neighbours and so gives spatially coherent candidate
-#'     domains (k-means on the BANKSY principal components). Used in the SigDoTS paper for real
-#'     tissue. Needs the Bioconductor package Banksy (R 4.4 or later).
+#'   * `"banksy"` (the default): the BANKSY method, which clusters each spot by its own
+#'     expression together with the average expression of its neighbours and so gives spatially
+#'     coherent candidate domains (k-means on the BANKSY principal components). Used in the
+#'     SigDoTS paper for real tissue. Needs the Bioconductor package Banksy (R 4.4 or later);
+#'     `sigdots()` stops with the installation command when it is missing.
+#'   * `"kmeans"`: k-means clustering of the first `n_pcs` principal components of `x` (10
+#'     random starts, at most 100 iterations). Fast and needs no other package; it groups spots
+#'     by expression only, so on real tissue its candidate domains can be scattered across the
+#'     section.
 #'   * `"bayesspace"`: the BayesSpace method, a Bayesian model with a spatial prior designed for
 #'     the regular spot arrays of Visium and ST. Needs the Bioconductor package BayesSpace; it
 #'     runs once for every simulated dataset, which makes it slow.
@@ -66,8 +67,8 @@
 #'   spots, without missing values), or, for an object, the name of a metadata column that holds
 #'   them (for example `"seurat_clusters"`). The tree is then built from these labels and `K0`
 #'   is their number of distinct values. The simulated datasets are still divided with
-#'   `cluster_method`, so the test is calibrated for labels made by that method: when your labels
-#'   come from BANKSY or BayesSpace, set `cluster_method = "banksy"` or `"bayesspace"` as well.
+#'   `cluster_method`, so the test is calibrated for labels made by that method: set
+#'   `cluster_method` to the method your labels come from.
 #'   `NULL` (the default) means the candidate domains are made with `cluster_method`.
 #' @param cluster_args A named list of settings passed to BANKSY or BayesSpace (not used for
 #'   k-means). For `"banksy"`: `lambda` (the weight of the neighbourhood, 0.2 by default),
@@ -76,21 +77,24 @@
 #'   `"ST"`, `"Visium"` by default), `init.method` (`"mclust"`), `model` (`"t"`), `nrep`
 #'   (5000 MCMC iterations), `burn.in` (100) and `gamma` (3). `list()` (the default) uses all
 #'   these defaults.
-#' @param n_pcs The number of principal components of `x` (a whole number, 15 by default) used
-#'   by k-means to make the candidate domains, and to compute the mean of each candidate domain
-#'   when the candidate domains are merged into the tree. The split statistic itself uses all
+#' @param n_pcs The number of principal components of `x` (a whole number, 30 by default) used
+#'   to compute the mean of each candidate domain when the candidate domains are merged into the
+#'   tree, and by k-means to make the candidate domains. The split statistic itself uses all
 #'   genes.
-#' @param spatial_method How the spatial covariance of the simulated data is computed:
-#'   * `"vecchia"` (the default): the Vecchia approximation, in which each spot depends directly
-#'     only on its `vecchia_neighbors` nearest spots. Memory and time grow in proportion to the
-#'     number of spots, so it can be used for any sample size.
-#'   * `"exact"`: the exact computation, which stores and decomposes a matrix with one row and
-#'     one column per spot of the part being tested. Its memory grows with the square of the
-#'     number of spots and its time with the cube; the run stops before it starts if a test would
-#'     need more memory than `max_exact_memory_gib` of [sigdots_control()].
-#' @param vecchia_neighbors For `spatial_method = "vecchia"`: the number of nearest spots each
-#'   spot depends on (a whole number, 60 by default). More is closer to the exact computation
-#'   and slower.
+#' @param spatial_method How the spatial covariance of the single-domain model is computed at
+#'   each test:
+#'   * `"auto"` (the default): the full matrix when its estimated peak memory is at most
+#'     `max_exact_memory_gib` of [sigdots_control()] (16 GiB, which holds up to about 19,800
+#'     spots in the part being tested), and the Vecchia approximation otherwise.
+#'   * `"exact"`: always the full matrix, which has one row and one column per spot of the part
+#'     being tested. Its memory grows with the square of the number of spots and its time with
+#'     the cube; the run stops if a test would need more memory than `max_exact_memory_gib`.
+#'   * `"vecchia"`: always the Vecchia approximation, in which each spot depends directly only
+#'     on its `vecchia_neighbors` nearest spots. Memory and time grow in proportion to the
+#'     number of spots.
+#' @param vecchia_neighbors For the Vecchia approximation: the number of nearest spots each
+#'   spot depends on (a whole number, 60 by default). More is closer to the full matrix and
+#'   slower.
 #' @param alpha The significance level for the whole tree, a number between 0 and 1 (0.05 by
 #'   default): the probability that the result contains any false split is at most `alpha`. A
 #'   test on m of the n spots uses the level `alpha * (m - 1) / (n - 1)`.
@@ -108,27 +112,25 @@
 #'     uses 10 or 50 simulated datasets with the defaults, whatever its level, whereas a
 #'     Monte Carlo test needs about `1 / level` of them to keep a split; it is therefore
 #'     much faster for the lower tests of a large tree. It relies on the simulated statistics
-#'     having roughly a normal distribution, and on their mean and standard deviation, estimated
-#'     from few datasets.
+#'     having roughly a normal distribution, and on their mean and standard deviation, computed
+#'     from few datasets. It is the only option that trades accuracy for speed.
 #' @param B_min,B_max For `pvalue_method = "monte_carlo"`: the smallest and the largest number
-#'   of simulated datasets for one test (whole numbers with `1 <= B_min <= B_max`, both 10 by
-#'   default).
+#'   of simulated datasets for one test (whole numbers with `1 <= B_min <= B_max`; 20 and 120 by
+#'   default, the values the SigDoTS paper uses for experimental data; its simulations use 10
+#'   and 50).
 #'   * A test simulates at least `B_min` datasets and stops as soon as its decision can no
 #'     longer change, so a split that is clearly not significant stops early.
 #'   * When `1 / (B_max + 1)` is larger than the test's level, the p-value could never reach
-#'     the level; `B_max` is then raised for that test to `ceiling(1 / level) - 1` (19 at the
-#'     level 0.05), up to `B_cap` of [sigdots_control()].
-#'   * With the defaults, every test therefore uses the smallest number of simulated datasets
-#'     that can establish its decision, as in the SigDoTS paper's simulations: a split is kept
-#'     only when the data split more clearly than every simulated dataset.
-#'   * Larger values give finer p-values and a better chance of keeping a true split that is
-#'     only moderately clear; the run time grows in proportion. The error guarantee holds for
-#'     any values.
+#'     the level; `B_max` is then raised for that test to `ceiling(1 / level) - 1`, up to
+#'     `B_cap` of [sigdots_control()].
+#'   * Only valid simulated datasets are counted; see step 8 of "How SigDoTS works".
+#'   * Larger values give finer p-values; the run time grows in proportion. The error guarantee
+#'     holds for any values.
 #' @param normal_n_initial,normal_n_refine For `pvalue_method = "normal_adaptive"`: the number
 #'   of simulated datasets every test starts with (a whole number from 2 up, 10 by default), and
 #'   the number it uses in all when its first p-value is near the level (a whole number not
 #'   smaller than `normal_n_initial`, 50 by default). The defaults are those described in the
-#'   SigDoTS paper. Larger values make the estimated mean and standard deviation more precise.
+#'   SigDoTS paper. Larger values make the mean and standard deviation more precise.
 #' @param n_cores The number of CPU cores used to simulate and cluster the datasets of each
 #'   test in parallel (a whole number, 1 by default). The result does not depend on it. On
 #'   Windows only 1 core is used, because the parallel computation relies on process forking
@@ -144,18 +146,13 @@
 #'
 #' @return An object of class `"sigdots"`. Read it with `print(fit)` (the split tree),
 #'   `summary(fit)` (the settings and one row per test; see [summary.sigdots()]), [domains()]
-#'   (the domain of every spot as a table), `plot(fit)` (maps, the tree and the spatial
-#'   correlation; see [plot.sigdots()]) and [add_domains()] (writes the domains into a Seurat or
+#'   (the domain of every spot as a table), `plot(fit)` (maps and the tree; see
+#'   [plot.sigdots()]) and [add_domains()] (writes the domains into a Seurat or
 #'   SpatialExperiment object). For programming, the object is a list with these components:
 #'   \describe{
 #'     \item{`domains`}{Integer vector, one value per spot in the order of the input: the
-#'       domain of the spot, numbered 1, 2, ... from left to right in the printed tree; `NA` for
-#'       a spot in a part of the tree that could not be tested.}
+#'       domain of the spot, numbered 1, 2, ... from left to right in the printed tree.}
 #'     \item{`domain_nodes`}{The node numbers of the domains, in the order of their numbers.}
-#'     \item{`untested_nodes`, `untested_spot_node`}{The node numbers of the parts that could
-#'       not be tested (their spatial parameters could not be estimated, or too many of their
-#'       simulated datasets had a top split with a side smaller than `min_child_size`), and,
-#'       for every spot, the node number of the untested part it lies in (`NA` otherwise).}
 #'     \item{`candidate_domains`, `candidate_names`}{The candidate domain of every spot,
 #'       numbered 1 to `K0`, and the name of each candidate domain (your own label when
 #'       `candidate_labels` was given).}
@@ -170,28 +167,24 @@
 #'     \item{`tests`}{A data frame with one row per node the testing reached, from the top, with
 #'       the columns of `summary(fit)$tests` and more: `parent`, `left_spots`, `right_spots`,
 #'       `tested`, `skip_reason`, `null_median` (median statistic of the simulated datasets),
-#'       `null_max` (the largest number of simulated datasets the test could have used),
-#'       `null_replaced` (simulated datasets replaced because their top split left fewer than
-#'       `min_child_size` spots on a side; they are not counted in `null_used`),
-#'       `clearer` (simulated datasets that split at least as clearly as the data),
-#'       `stop_reason`, `p_initial` and `refined` (normal approximation: the p-value from the
-#'       first datasets, and whether more were simulated), `ell` and `eta` (the estimated
-#'       spatial parameters), five flags for estimates at the ends of their ranges
-#'       (`ell_at_lower_end`, `ell_at_upper_end`, `ell_capped`, `eta_at_lower_bound`,
-#'       `eta_at_upper_bound`), `backend` and `vecchia_neighbors` (the spatial computation),
-#'       `pieces` (sizes of separate pieces, see [summary.sigdots()]), and, for a part whose
-#'       spatial parameters could not be estimated, `spatial_fit_reason`,
-#'       `spatial_fit_usable_bins` and `min_pairs_per_bin`.}
-#'     \item{`null_statistics`}{A list named by node number: the split statistics of the
+#'       `null_max` (the number of valid simulated datasets the test could have used),
+#'       `null_drawn` (simulated datasets drawn), `null_replaced` (invalid ones, replaced and
+#'       not counted in `null_used`), `null_invalid_reasons` (why they were invalid),
+#'       `limit_reached` (the limit on extra draws was reached before the test had `null_max`
+#'       valid ones), `null_kmeans_fallback` (valid ones on which k-means took the place of the
+#'       clustering method), `clearer` (simulated datasets that split at least as clearly as the
+#'       data), `stop_reason`, `p_initial` and `refined` (normal approximation: the p-value from
+#'       the first datasets, and whether more were simulated), `ell` (the length scale of the
+#'       spatial correlation used at the test, in the unit of `coords`), `backend` and
+#'       `vecchia_neighbors` (the spatial computation) and `pieces` (sizes of separate pieces,
+#'       see [summary.sigdots()]).}
+#'     \item{`null_statistics`}{A list named by node number: the split statistics of the valid
 #'       simulated datasets of each test, in the order they were simulated.}
-#'     \item{`correlograms`}{A list named by node number: for each test, a data frame with the
-#'       spatial correlation at each distance (`distance` in spot spacings, `correlation`
-#'       observed, `fitted` by the model, `pairs` used), as drawn by
-#'       `plot(fit, type = "correlogram")`.}
 #'     \item{`coords`, `spot_ids`, `n_spots`, `n_genes`}{The positions and identifiers of the
 #'       spots, and the size of the data.}
-#'     \item{`spot_pieces`}{The sizes of the separate pieces of the spots' nearest-neighbour
-#'       graph (one number when all spots are connected).}
+#'     \item{`spot_pieces`}{`NULL`, or, when the candidate domains could not all be joined along
+#'       the nearest-neighbour links because the spots form separate pieces, the sizes of those
+#'       pieces (they were then joined by their closest spots; see step 7 below).}
 #'     \item{`settings`}{A list of the arguments used, including `control`.}
 #'     \item{`call`, `elapsed_sec`, `version`}{The call, the run time in seconds and the
 #'       version of SigDoTS.}
@@ -221,20 +214,20 @@
 #'    finds even in data with only one domain.
 #' 5. **The single-domain model.** In the model, every spot of the part has the same mean
 #'    expression, and the noise is correlated both between genes and between nearby spots.
-#'    * The spatial correlation is described by two numbers estimated from the part's own data:
-#'      `eta`, the share of the noise variance that is spatially correlated (from `eta_min` to
-#'      1), and `ell`, the distance over which the correlation reaches (Matérn 3/2 correlation
-#'      function, in spot spacings).
-#'    * They are estimated from pairs of spots in the same candidate domain, so that differences
-#'      between candidate domains are not taken for spatial correlation: after the mean of each
-#'      candidate domain is removed, the correlation between such pairs at each distance is
-#'      matched to the correlation the model predicts (`plot(fit, type = "correlogram")` shows
-#'      both).
-#'    * The correlation between genes is then estimated from the data, with the candidate-domain
-#'      means and the fitted spatial correlation removed, as a few strong components (at most
+#'    * The spatial correlation is specified in advance, not estimated from the expression
+#'      values: a Matérn 3/2 correlation function of the distance between two spots, whose
+#'      length scale is the median distance from a spot of the part to its fifth-nearest spot
+#'      of the part (`ell_neighbor` of [sigdots_control()]). The correlation therefore reaches
+#'      the adjacent spots only (it is 0.48 between adjacent spots of a Visium array).
+#'      Within one section, spatial correlation over a longer range cannot be told apart from
+#'      a difference between domains, so the range has to be stated in advance; variation over
+#'      a longer range counts as a difference between domains.
+#'    * The correlation between genes is estimated from the data of the part, with the part's
+#'      mean and the specified spatial correlation removed, as a few strong components (at most
 #'      `r_cap`) plus independent noise of equal variance.
 #'    * Simulating from the model needs a factor of the spatial covariance matrix of the part's
-#'      spots, computed exactly or with the Vecchia approximation (`spatial_method`).
+#'      spots, computed from the full matrix or with the Vecchia approximation
+#'      (`spatial_method`).
 #' 6. **The decision.** The p-value (`pvalue_method`) is compared with the level of the test,
 #'    `alpha * (m - 1) / (n - 1)` for a part of m of the n spots. If it is at most the level,
 #'    the split is kept and both sides are tested in turn; otherwise the part is a domain. With
@@ -242,58 +235,57 @@
 #'    at most `alpha` (the scheme of Kimes et al., 2017).
 #' 7. **Parts that are not tested.** A part with fewer than `min_node_size` spots, a part whose
 #'    split would leave fewer than `min_child_size` spots on a side, and a single candidate
-#'    domain are domains without a test. A part where the spatial parameters cannot be estimated
-#'    (too few pairs of spots in the same candidate domain) is left untested together with
-#'    everything below it, and its spots get no domain (`NA`); `sigdots()` warns. Where the
-#'    spots of a part fall into separate pieces on the nearest-neighbour graph, the pieces are
-#'    joined by their closest spots before the trees are built (see [summary.sigdots()]).
-#' 8. **Simulated datasets with a too-small split.** The data's split is tested only when both
-#'    of its sides have at least `min_child_size` spots, so the same is asked of every
-#'    simulated dataset: one whose top split leaves fewer spots on a side is replaced by the
-#'    next one in seed order and is not counted, and the test still uses its number of
-#'    simulated datasets (`summary()` lists how many were replaced). If the replaced ones
-#'    outnumber the valid ones, the part is left untested together with everything below it,
-#'    and its spots get no domain (`NA`); `sigdots()` warns.
+#'    domain are domains without a test. If the candidate domains cannot all be joined along the
+#'    nearest-neighbour links because the spots form separate pieces (tissue in several parts),
+#'    the pieces are joined by their closest spots before the tree is built (see
+#'    [summary.sigdots()]).
+#' 8. **Invalid simulated datasets.** A simulated dataset is valid when the candidate pipeline
+#'    gives a testable top split on it. It is invalid when its candidate domains cannot all be
+#'    joined along the nearest-neighbour links, when a side of its top split has fewer than
+#'    `min_child_size` spots, or when the pipeline fails on it in another way. An invalid one
+#'    is not counted, and the next one in seed order is drawn, up to
+#'    `max(20, ceiling(B / 4))` extra draws for a test that uses up to `B` valid ones. If that
+#'    limit is reached, the p-value is computed from the valid ones and the split is kept only
+#'    if it is at most the level; if none is valid, the part is a domain without a test.
+#'    `summary()` lists how many were invalid and why. When `cluster_method` is BANKSY or
+#'    BayesSpace and the method fails on a simulated dataset, k-means takes its place there
+#'    (`kmeans_fallback` of [sigdots_control()]).
 #'
 #' @section Choosing K0:
 #' `K0` must be larger than the number of domains you expect, and fine enough that every
 #' candidate domain lies inside one true domain, because a candidate domain that straddles two
 #' true domains can never be split. About twice the expected number of domains is a reasonable
-#' start. A very large `K0` makes the lower parts of the tree small: the spatial parameters need
-#' about 80 or more spots in a part (on a regular grid of spots), and small parts have small
+#' start. A very large `K0` makes the lower parts of the tree small, and small parts have small
 #' levels, so a Monte Carlo test there needs many simulated datasets to keep a split.
 #'
 #' @section Run time and memory:
-#' Measured on simulated data with 2,000 genes and three domains (`K0 = 5`, exact computation,
-#' 10 cores; peak memory of the whole run): 900 spots, 32 seconds and 3.5 GiB; 2,500 spots,
-#' 4.3 minutes and 6.1 GiB; 10,000 spots, 18 minutes and 19.8 GiB. With the default Vecchia
-#' approximation, 2,500 spots took a median of 4.0 minutes (three domains) and 1.4 minutes (one
-#' domain) on 10 cores. Beyond about 20,000 spots use the Vecchia approximation: the exact
-#' computation at 50,176 spots took 12 hours and 206 GiB. The estimation of the spatial
-#' parameters computes the distances between all pairs of spots of the part being tested, so
-#' its memory grows with the square of the number of spots whatever `spatial_method` is: one
-#' estimation with 200 genes on a part of 10,000 spots used 2.1 GiB, of 19,881 spots 7.4 GiB,
-#' and of 40,000 spots 29 GiB.
+#' Almost all of the time goes into the simulated datasets, each of which is clustered as the
+#' data were; a test uses up to `B_max` of them, or more where its level requires it. Measured
+#' with BANKSY candidate domains (`K0 = 15`) on one core, as time per simulated dataset and peak
+#' memory of the R process, by the number of spots or cells in the part being tested: 1,189,
+#' 1.3 seconds and at most 2.6 GiB; 3,784, 5.5 seconds and at most 3.3 GiB; 13,690, 30 seconds
+#' and at most 14.6 GiB; 25,343 (Vecchia approximation), 45 seconds and at most 10.3 GiB;
+#' 365,416 (a whole Xenium section, Vecchia approximation), 10.1 minutes and 92 GiB. Every
+#' core holds its own copy of the data, so choose `n_cores` by the memory available; on the
+#' 25,343-cell part, 4 cores were 2.9 times as fast as one, 8 cores 4.4 times and 16 cores
+#' 6.1 times. `pvalue_method = "normal_adaptive"` reduces the number of simulated datasets of
+#' the lower tests of a large tree.
 #'
 #' @section Warnings at the end of a run:
-#' * *The spatial parameters could not be estimated at ... part(s) of the tree*: a part has
-#'   too few spots for the estimation; it is marked `[!] NOT TESTED` and its spots get no
-#'   domain (`NA`). A smaller `K0` makes the parts larger.
-#' * *The simulated datasets whose top split left fewer than min_child_size spots on a side
-#'   outnumbered the valid ones*: the part is marked `[!] NOT TESTED` and its spots get no
-#'   domain (`NA`). This happens where the spots of a part lie in many small separate pieces;
-#'   see `vignette("faq")`.
-#' * *The estimated spatial range ell is at the upper end of its allowed range*: the true
-#'   range may be longer, which can make splits easier to keep; rerun with a wider `ell_range` in
-#'   [sigdots_control()].
+#' * *No simulated dataset gave a testable split at ... part(s) of the tree*: the part is
+#'   reported as a domain without a test; the message gives the most frequent reason.
+#' * *The limit on extra draws was reached at ... test(s)*: many simulated datasets were
+#'   invalid there, and the p-value comes from fewer valid ones than planned. This happens where
+#'   the spots of a part lie in many small separate pieces; see `vignette("faq")`.
+#' * *k-means took the place of the clustering method on ... simulated datasets*: the
+#'   clustering method failed there.
 #' * *The test would need more than B_cap simulated datasets*: raise `B_cap` in
 #'   [sigdots_control()], or accept that part as a domain.
 #'
 #' Before computing anything, `sigdots()` checks its input and stops with a message that names
 #' the argument at fault (for example, when `x` has as many columns as `coords` has rows, it
-#' suggests `t(x)`). A simulated dataset that fails also stops the run, rather than being
-#' dropped (one whose top split is too small has not failed: it is replaced, as described
-#' above). Every message is explained in `vignette("faq")`.
+#' suggests `t(x)`). A failure of the clustering method on the observed data stops the run.
+#' Every message is explained in `vignette("faq")`.
 #'
 #' @references
 #' Wang H, Cao F, Shen H, Liu Y, Yan G (2026). Statistical significance testing for spatial
@@ -320,35 +312,35 @@
 #'   method with figures.
 #' @examples
 #' \donttest{
-#' # about 20 seconds on one core
-#' fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5)
+#' # k-means candidate domains need no other package; about 20 seconds on one core
+#' fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 #' fit
 #' summary(fit)
 #' table(domain = domains(fit)$domain, true_region = sigdots_example$region)
 #' plot(fit)
 #' plot(fit, type = "tree")
 #'
-#' # more simulated datasets per test (finer p-values), on 2 cores
-#' fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5,
-#'                 B_min = 50, B_max = 50, n_cores = 2)
+#' # fewer simulated datasets per test, on 2 cores
+#' fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+#'                 B_min = 10, B_max = 50, n_cores = 2)
 #'
 #' # the normal approximation of the p-value
-#' fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5,
+#' fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
 #'                 pvalue_method = "normal_adaptive")
 #' summary(fit3)
 #' }
 #' @export
 sigdots <- function(x, coords = NULL, K0 = NULL,
                     genes = NULL, assay = NULL,
-                    cluster_method = c("kmeans", "bayesspace", "banksy"),
+                    cluster_method = c("banksy", "kmeans", "bayesspace"),
                     candidate_labels = NULL,
                     cluster_args = list(),
-                    n_pcs = 15,
-                    spatial_method = c("vecchia", "exact"),
+                    n_pcs = 30,
+                    spatial_method = c("auto", "exact", "vecchia"),
                     vecchia_neighbors = 60,
                     alpha = 0.05,
                     pvalue_method = c("monte_carlo", "normal_adaptive"),
-                    B_min = 10, B_max = 10,
+                    B_min = 20, B_max = 120,
                     normal_n_initial = 10, normal_n_refine = 50,
                     n_cores = 1,
                     seed = 1,
@@ -384,10 +376,8 @@ sigdots <- function(x, coords = NULL, K0 = NULL,
   null_args <- list(
     r_cap = control$r_cap, ridge = control$ridge, nugget = control$nugget,
     spatial_method = spatial_method, max_exact_peak_gib = control$max_exact_memory_gib,
-    vecchia_neighbors = as.integer(vecchia_neighbors), eta_min = control$eta_min,
-    correlogram_pairs_per_bin = control$pairs_per_bin,
-    correlogram_min_pairs = control$min_pairs_per_bin,
-    ell_range = control$ell_range, ell_candidates = control$ell_candidates)
+    vecchia_neighbors = as.integer(vecchia_neighbors), ell_neighbor = control$ell_neighbor,
+    allow_fallback = control$kmeans_fallback)
   t0 <- proc.time()[["elapsed"]]
   fit <- spa_sigtest_multicluster(
     X = inp$x, coords = inp$coords, K0 = inp$K0,
@@ -419,17 +409,16 @@ sigdots <- function(x, coords = NULL, K0 = NULL,
 
 #' Settings of sigdots() that rarely need changing
 #'
-#' `sigdots_control()` collects the settings of [sigdots()] that rarely need changing. Its
-#' defaults are the values used in the SigDoTS paper. Pass its result as the `control` argument
-#' of [sigdots()], for example
-#' `sigdots(x, coords, K0 = 10, control = sigdots_control(ell_range = c(0.3, 80)))`; settings
-#' not named keep their defaults.
+#' `sigdots_control()` collects the settings of [sigdots()] that rarely need changing. Pass its
+#' result as the `control` argument of [sigdots()], for example
+#' `sigdots(x, coords, K0 = 10, control = sigdots_control(min_child_size = 8))`; settings not
+#' named keep their defaults.
 #'
 #' @param k_nn The number of nearest spots each spot is linked to (a whole number, 6 by
 #'   default; on the hexagonal Visium array each spot has 6 nearest neighbours). Two candidate
 #'   domains are neighbours, and can be merged into one part of the tree, when some of their
 #'   spots are linked. The same links are used for every simulated dataset.
-#' @param n_comp_min A number greater than 0 and at most 1 (0.01 by default). When the spots of
+#' @param n_comp_min A number greater than 0 and at most 1 (0.05 by default). When the spots of
 #'   a candidate domain fall into separate pieces on the nearest-neighbour links, pieces with
 #'   fewer spots than this share of the candidate domain are ignored when deciding which
 #'   candidate domains are neighbours, so that a few stray spots do not make distant candidate
@@ -437,47 +426,37 @@ sigdots <- function(x, coords = NULL, K0 = NULL,
 #'   pieces are used.
 #' @param min_node_size A whole number (20 by default). A part of the tree with fewer spots is
 #'   not tested and is reported as a domain.
-#' @param min_child_size A whole number (8 by default). A split that would leave fewer spots
+#' @param min_child_size A whole number (10 by default). A split that would leave fewer spots
 #'   than this on either side is not tested, and the part is reported as a domain. A simulated
-#'   dataset whose top split leaves fewer spots on a side is replaced by a new one, so that the
-#'   test keeps its number of simulated datasets (`summary()` lists how many were replaced). If
-#'   such simulated datasets outnumber the valid ones, the part is not tested, its spots get no
-#'   domain, and [sigdots()] warns.
-#' @param B_cap The largest number of simulated datasets a single Monte Carlo test may use (a
-#'   whole number, 5000 by default, at least `B_max`). A test on m of n spots needs about
+#'   dataset whose top split leaves fewer spots on a side is invalid and is replaced (step 8 of
+#'   "How SigDoTS works" in [sigdots()]).
+#' @param B_cap The largest number of valid simulated datasets a single Monte Carlo test may
+#'   use (a whole number, 5000 by default, at least `B_max`). A test on m of n spots needs about
 #'   `(n - 1) / (alpha * (m - 1))` simulated datasets to keep a split, so a test on a small part
 #'   of a large sample may need more than `B_cap`; that part is then reported as a domain without
 #'   a test, and [sigdots()] warns. Not used by `pvalue_method = "normal_adaptive"`.
-#' @param eta_min The smallest value allowed for `eta`, the share of the noise variance that is
-#'   spatially correlated (a number greater than 0 and smaller than 1, 0.01 by default; the
-#'   largest value is 1).
-#' @param ell_range The range searched for `ell`, the distance over which the noise is
-#'   spatially correlated: two increasing positive numbers, in spot spacings (the median
-#'   distance from a spot to its nearest other spot in the part being tested), `c(0.3, 40)` by
-#'   default. `ell` is also kept below twice the largest distance between two spots of the same
-#'   candidate domain. When [sigdots()] warns that `ell` is at the upper end of this range, the
-#'   true range may be longer, which can make splits easier to keep; rerun with a wider range, for
-#'   example `c(0.3, 80)`.
-#' @param ell_candidates The number of values of `ell` tried in `ell_range`, evenly spaced on a
-#'   log scale (a whole number from 2, 160 by default); the best of them is then refined between
-#'   its two neighbouring values.
-#' @param pairs_per_bin,min_pairs_per_bin `eta` and `ell` are estimated from pairs of spots in
-#'   the same candidate domain, grouped by their distance into classes (one per spot spacing from
-#'   0.5 to 30.5 spacings, then 30.5-35.5, 35.5-42.5, 42.5-55.5 and 55.5-75 spacings). At most
-#'   `pairs_per_bin` pairs (a whole number, 4000 by default) are drawn at random from each
-#'   class, and a class with fewer than `min_pairs_per_bin` pairs (200 by default) is not used.
-#'   At least 4 usable classes are needed; a part with fewer is not tested, its spots get no
-#'   domain, and [sigdots()] warns.
+#' @param ell_neighbor Which nearest spot sets the length scale of the spatial correlation in
+#'   the single-domain model (a whole number, 5 by default): the length scale of a test is the
+#'   median distance from a spot of the part being tested to its `ell_neighbor`-th nearest spot
+#'   of the part. With 5, the correlation reaches the adjacent spots only. A larger value lets
+#'   the single-domain model explain smooth variation over a longer range, so fewer splits are
+#'   kept.
 #' @param r_cap The largest number of strong components kept in the correlation between genes
 #'   of the simulated data (a whole number, 30 by default). The number actually kept is
-#'   estimated from the data at every test.
+#'   determined from the data at every test.
 #' @param ridge,nugget Small non-negative numbers added to the diagonals of the gene
 #'   covariance and of the spatial covariance matrices, for numerical stability (both 1e-6 by
 #'   default).
-#' @param max_exact_memory_gib For `spatial_method = "exact"`: the largest memory, in GiB
-#'   (1 GiB = 2^30 bytes), a test may need (a positive number, 16 by default). If a test is
-#'   estimated to need more, the run stops before it starts and suggests the Vecchia
-#'   approximation or a larger value. 16 GiB is reached at about 19,800 spots.
+#' @param max_exact_memory_gib The largest memory, in GiB (1 GiB = 2^30 bytes), a test may need
+#'   for the full spatial covariance matrix (a positive number, 16 by default; reached at about
+#'   19,800 spots in the part being tested). With `spatial_method = "auto"`, a test estimated to
+#'   need more uses the Vecchia approximation; with `"exact"`, the run stops and names the
+#'   options.
+#' @param kmeans_fallback `TRUE` (the default) or `FALSE`. For `cluster_method = "banksy"` or
+#'   `"bayesspace"`: when the method fails on a simulated dataset, k-means on the first `n_pcs`
+#'   principal components takes its place for that dataset (`summary()` reports how often).
+#'   With `FALSE`, such a simulated dataset is invalid and is replaced. A failure on the
+#'   observed data always stops the run.
 #' @param candidate_seed The random seed used to make the candidate domains (k-means, BANKSY or
 #'   BayesSpace), one number. `NULL` (the default) uses the `seed` of [sigdots()]. Setting it
 #'   separately keeps the candidate domains fixed while `seed` changes the simulated datasets.
@@ -486,10 +465,10 @@ sigdots <- function(x, coords = NULL, K0 = NULL,
 #'   level multiplied by `normal_band` simulates more datasets, up to `normal_n_refine`, before
 #'   deciding.
 #'
-#' @details Most analyses need none of these changed. The ones you may need: `ell_range` and
-#'   `B_cap`, when [sigdots()] warns about them; `max_exact_memory_gib`, to use the exact
-#'   computation on a large sample; `candidate_seed`, to reproduce the candidate domains of an
-#'   earlier run. Values other than the defaults have not been evaluated.
+#' @details Most analyses need none of these changed. The ones you may need: `min_child_size`,
+#'   `k_nn` and `n_comp_min`, to follow the settings of a published analysis; `B_cap`, when
+#'   [sigdots()] warns about it; `max_exact_memory_gib`, to use the full matrix on a large
+#'   sample; `candidate_seed`, to reproduce the candidate domains of an earlier run.
 #'
 #' @return A list of class `"sigdots_control"` holding the settings, for the `control` argument
 #'   of [sigdots()]. Every value is checked when the list is made; an invalid one stops with a
@@ -497,15 +476,13 @@ sigdots <- function(x, coords = NULL, K0 = NULL,
 #' @seealso [sigdots()].
 #' @examples
 #' sigdots_control()
-#' sigdots_control(ell_range = c(0.3, 80), B_cap = 20000)
+#' sigdots_control(min_child_size = 8, B_cap = 20000)
 #' @export
-sigdots_control <- function(k_nn = 6, n_comp_min = 0.01, min_node_size = 20,
-                            min_child_size = 8, B_cap = 5000, eta_min = 0.01,
-                            ell_range = c(0.3, 40), ell_candidates = 160,
-                            pairs_per_bin = 4000, min_pairs_per_bin = 200,
+sigdots_control <- function(k_nn = 6, n_comp_min = 0.05, min_node_size = 20,
+                            min_child_size = 10, B_cap = 5000, ell_neighbor = 5,
                             r_cap = 30, ridge = 1e-6, nugget = 1e-6,
-                            max_exact_memory_gib = 16, candidate_seed = NULL,
-                            normal_band = 10) {
+                            max_exact_memory_gib = 16, kmeans_fallback = TRUE,
+                            candidate_seed = NULL, normal_band = 10) {
   chk <- function(ok, msg) if (!isTRUE(ok)) stop(msg, call. = FALSE)
   pos_int <- function(v) length(v) == 1L && is.finite(v) && v >= 1 && v == round(v)
   chk(pos_int(k_nn), "k_nn must be a whole number >= 1.")
@@ -514,18 +491,14 @@ sigdots_control <- function(k_nn = 6, n_comp_min = 0.01, min_node_size = 20,
   chk(pos_int(min_node_size), "min_node_size must be a whole number >= 1.")
   chk(pos_int(min_child_size), "min_child_size must be a whole number >= 1.")
   chk(pos_int(B_cap), "B_cap must be a whole number >= 1.")
-  chk(length(eta_min) == 1L && is.finite(eta_min) && eta_min > 0 && eta_min < 1,
-      "eta_min must be in (0, 1).")
-  chk(length(ell_range) == 2L && all(is.finite(ell_range)) && ell_range[1] > 0 &&
-        ell_range[2] > ell_range[1], "ell_range must be two increasing positive numbers.")
-  chk(pos_int(ell_candidates) && ell_candidates >= 2, "ell_candidates must be a whole number >= 2.")
-  chk(pos_int(pairs_per_bin), "pairs_per_bin must be a whole number >= 1.")
-  chk(pos_int(min_pairs_per_bin), "min_pairs_per_bin must be a whole number >= 1.")
+  chk(pos_int(ell_neighbor), "ell_neighbor must be a whole number >= 1.")
   chk(pos_int(r_cap), "r_cap must be a whole number >= 1.")
   chk(length(ridge) == 1L && is.finite(ridge) && ridge >= 0, "ridge must be >= 0.")
   chk(length(nugget) == 1L && is.finite(nugget) && nugget >= 0, "nugget must be >= 0.")
   chk(length(max_exact_memory_gib) == 1L && is.finite(max_exact_memory_gib) &&
         max_exact_memory_gib > 0, "max_exact_memory_gib must be > 0.")
+  chk(length(kmeans_fallback) == 1L && is.logical(kmeans_fallback) && !is.na(kmeans_fallback),
+      "kmeans_fallback must be TRUE or FALSE.")
   chk(is.null(candidate_seed) || (length(candidate_seed) == 1L && is.finite(candidate_seed)),
       "candidate_seed must be NULL or one number.")
   chk(length(normal_band) == 1L && is.finite(normal_band) && normal_band > 1,
@@ -533,11 +506,9 @@ sigdots_control <- function(k_nn = 6, n_comp_min = 0.01, min_node_size = 20,
   structure(list(k_nn = as.integer(k_nn), n_comp_min = n_comp_min,
                  min_node_size = as.integer(min_node_size),
                  min_child_size = as.integer(min_child_size), B_cap = as.integer(B_cap),
-                 eta_min = eta_min, ell_range = as.numeric(ell_range),
-                 ell_candidates = as.integer(ell_candidates),
-                 pairs_per_bin = as.integer(pairs_per_bin),
-                 min_pairs_per_bin = as.integer(min_pairs_per_bin), r_cap = as.integer(r_cap),
+                 ell_neighbor = as.integer(ell_neighbor), r_cap = as.integer(r_cap),
                  ridge = ridge, nugget = nugget, max_exact_memory_gib = max_exact_memory_gib,
+                 kmeans_fallback = kmeans_fallback,
                  candidate_seed = candidate_seed, normal_band = as.numeric(normal_band)),
             class = "sigdots_control")
 }

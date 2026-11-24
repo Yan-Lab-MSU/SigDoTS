@@ -1,7 +1,7 @@
 Package: SigDoTS
 Type: Package
 Title: Hierarchical Significance Test for Spatial Domains
-Version: 0.2.5.10
+Version: 0.2.5.2
 Authors@R: c(
     person("Huairui", "Wang", email = "byeah8887@gmail.com", role = c("aut", "cre")),
     person("Feiyu", "Cao", role = "aut"),
@@ -10,8 +10,8 @@ Authors@R: c(
     person("Guanao", "Yan", email = "gayan@msu.edu", role = "aut"))
 Description: Tests, from the top of a tree of candidate spatial domains downwards, whether
     each proposed split of spots in a spatial transcriptomics sample is significant. The null
-    model at each split has no domain structure but keeps the spatial correlation of the
-    noise, estimated from pairs of spots within the same candidate domain.
+    model at each split has no domain structure but keeps the gene-gene covariance, estimated
+    from the data, and a spatial correlation between adjacent spots, specified in advance.
 License: MIT + file LICENSE
 URL: https://github.com/Yan-Lab-MSU/SigDoTS, https://yan-lab-msu.github.io/SigDoTS/
 BugReports: https://github.com/Yan-Lab-MSU/SigDoTS/issues
@@ -20,11 +20,11 @@ LazyData: true
 Depends:
     R (>= 4.3.0)
 Imports:
-    fields,
     ggplot2,
     GpGp,
     grDevices,
     igraph,
+    irlba,
     Matrix,
     parallel,
     RANN,

@@ -11,8 +11,9 @@ domains comes from a parameter, not from a test. SigDoTS tests which of the prop
 are supported by the data. Starting from more candidate domains than you expect (\code{K0} of
 them), it arranges them in a tree by spatial adjacency and expression similarity and tests
 the splits of the tree from the top down, each against a model in which the part being split
-is a single domain, with the spatial correlation of the noise and the correlation between
-genes estimated from the data. The parts of the tree that are not split further are the
+is a single domain, with a spatial correlation between adjacent spots that is specified in
+advance and the correlation between genes estimated from the data. The parts of the tree that
+are not split further are the
 domains; the probability that any of the kept splits is false is at most \code{alpha}.
 }
 \section{The functions}{
@@ -26,8 +27,7 @@ candidate domains).
 \item \code{print()} and \code{summary()} (\code{\link[=summary.sigdots]{summary.sigdots()}}) show the split tree and the tests.
 \item \code{\link[=domains]{domains()}} gives the domain of every spot as a table; \code{\link[=add_domains]{add_domains()}} writes it into
 a Seurat or SpatialExperiment object.
-\item \code{plot()} (\code{\link[=plot.sigdots]{plot.sigdots()}}) draws the domains, the candidate domains, the tree and the
-spatial correlation.
+\item \code{plot()} (\code{\link[=plot.sigdots]{plot.sigdots()}}) draws the domains, the candidate domains and the tree.
 \item \link{sigdots_example} is a small simulated dataset to try the package on.
 }
 

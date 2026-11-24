@@ -44,17 +44,17 @@ fig("workflow_steps")
 
 ## Step 1: candidate domains
 
-The spots are divided into `K0` candidate domains: by default k-means on the first 15
-principal components of `x` (or BayesSpace, BANKSY, or labels you supply). `K0` is chosen
+The spots are divided into `K0` candidate domains: by default with BANKSY (or k-means on
+the first 30 principal components of `x`, BayesSpace, or labels you supply). `K0` is chosen
 larger than the number of domains expected, so that each candidate domain lies inside one domain.
 
 ## Step 2: the tree of candidate domains
 
 Two candidate domains *touch* when some of their spots are among each other's 6 nearest
-neighbours (small pieces of a candidate domain that are cut off from the rest of it, under 1% of
+neighbours (small pieces of a candidate domain that are cut off from the rest of it, under 5% of
 its spots, are ignored here). Starting from the candidate domains, the two touching ones whose merge
 increases the within-group sum of squares least (Ward's criterion, computed on the group
-means in the first 15 principal components) are merged, and this is repeated until one
+means in the first 30 principal components) are merged, and this is repeated until one
 candidate domain is left. The result is a binary tree: its bottom ends are the candidate domains, its top
 is the whole sample, and every inner point (*node*) proposes to split its spots into the
 spots of its two branches.
@@ -79,17 +79,19 @@ At a node with m spots, made of K_v candidate domains:
 2. **A model with one domain.** A matrix-normal model is fitted to the node's m spots: every
    spot has the same mean expression (the node's gene means), and the deviations from that
    mean are correlated across genes and across space.
-   * *Across space*, the correlation of two spots at distance d is
-     `eta * k(d / ell)` (and 1 for a spot with itself), where k is the Matérn 3/2
-     correlation, `eta` (between 0.01 and 1) is the share of the noise variance that is
-     spatially correlated, and `ell` is how far the correlation reaches. `eta` and `ell`
-     are estimated from pairs of spots **in the same candidate domain**: for pairs grouped
-     by distance, the correlation of their expression (after removing each candidate
-     domain's mean, and averaged over genes) is matched to what the model predicts. Using
-     pairs within candidate domains keeps differences between them out of the estimate.
+   * *Across space*, the correlation of two spots at distance d is `k(d / ell)`, where k is
+     the Matérn 3/2 correlation and `ell`, the length scale, says how far the correlation
+     reaches. `ell` is **specified in advance, not estimated from the expression values**: it
+     is the median distance from a spot of the node to its fifth-nearest spot of the node.
+     The correlation therefore reaches the adjacent spots only (it is 0.48 between adjacent
+     spots of a Visium array) and is nearly gone a few spots away. The reason is that, within
+     one tissue section, spatial correlation over a longer range and a difference in mean
+     expression between regions produce the same data and cannot be told apart. The range of
+     the correlation inside a domain therefore has to be stated before the test: variation
+     over a longer range counts as a difference between domains.
    * *Across genes*, the covariance is a few strong directions (at most 30) plus equal
-     noise on all genes, estimated after the spatial correlation is taken out and each
-     candidate domain's mean is removed.
+     noise on all genes, estimated from the node's data after the node's mean and the
+     specified spatial correlation are taken out.
 3. **Simulated datasets.** Datasets are drawn from this one-domain model. Each one goes
    through the same procedure as the data: it is clustered into K_v candidate domains with the same
    method, its own tree is built, and the statistic of its top split is computed. These
@@ -108,36 +110,35 @@ level `alpha * (m - 1) / (n - 1)`; with this sequence of levels the probability 
 any false split anywhere in the tree is at most `alpha` (the scheme of Kimes, Liu, Hayes
 and Marron, *Biometrics* 2017, for hierarchical clustering). A single candidate domain is never tested.
 
-**Number of simulated datasets.** Each test starts with `B_min = 10` and is allowed
-`B_max = 10`, raised for that test to `ceiling(1 / level) - 1` when this is larger, so
+**Number of simulated datasets.** Each test starts with `B_min = 20` and is allowed
+`B_max = 120`, raised for that test to `ceiling(1 / level) - 1` when this is larger, so
 that the p-value can reach the level. Simulation stops as soon as the decision cannot
 change: when even the most favourable remaining outcomes could not make the test
 significant, or when the test is already certain to be significant. A test on a small part
 of a large sample has a small level and therefore needs many simulated datasets to keep a
-split (237 for a part of 308 of the 3,639 spots in the real-data tutorial); the normal
-approximation needs 10 or 50 at any level, which makes it much faster for such trees.
+split; the normal approximation needs 10 or 50 at any level, which makes it much faster for
+such trees.
 
 ## Computation
 
-* **Spatial correlation.** Simulating from the model needs the m x m spatial correlation
-  matrix. By default SigDoTS uses the Vecchia approximation (each spot conditioned on 60
-  neighbours), whose cost grows roughly linearly with m; `spatial_method = "exact"` uses
-  the exact matrix.
+* **Spatial correlation.** Simulating from the model needs a factor of the m x m spatial
+  correlation matrix. SigDoTS uses the full matrix when a test's estimated peak memory is at
+  most 16 GiB (up to about 19,800 spots in the node) and the Vecchia approximation (each spot
+  conditioned on 60 neighbours), whose cost grows roughly linearly with m, above;
+  `spatial_method` can force either.
 * **Random numbers.** Each test, and each of its simulated datasets, has its own seed
   derived from `seed`, so results do not depend on the number of cores.
 * **Parts that are not tested.** A part with fewer than 20 spots, or whose split leaves a
-  side with fewer than 8 spots, is not tested and is reported as one domain. A part where
-  the spatial parameters cannot be estimated (too few pairs of spots in the same candidate
-  domain: at least 4 distance bins with 200 pairs each are needed) is reported as untested,
-  its spots get no domain, and SigDoTS warns.
-* **Simulated datasets with a too-small split.** The data's split is tested only when both
-  of its sides have at least 8 spots, so the same is asked of every simulated dataset: one
-  whose top split leaves fewer than 8 spots on a side is replaced by the next one in seed
-  order and is not counted; `summary()` lists the tests where this happened. If the replaced
-  ones outnumber the valid ones, the part is reported as untested, its spots get no domain,
-  and SigDoTS warns.
-* **Separate pieces.** The tree needs the spots of a part to be connected on the
-  6-nearest-neighbour graph. Where they fall into pieces (a layer cut by a fold, or spots
-  whose neighbours all belong to other candidate domains), the pieces are joined by their closest spots
-  before the tree is built, for the data and for every simulated dataset; `summary()` lists
-  where this happened.
+  side with fewer than 10 spots, is not tested and is reported as one domain.
+* **Invalid simulated datasets.** A simulated dataset is used only when the candidate
+  pipeline gives a testable top split on it. It is invalid when its candidate domains cannot
+  all be joined along the links between neighbouring spots, or when a side of its top split
+  has fewer than 10 spots. An invalid one is not counted, and the next one in seed order is
+  drawn, up to `max(20, ceiling(B / 4))` extra draws for a test that uses up to B valid ones.
+  If that limit is reached, the p-value is computed from the valid ones; `summary()` lists
+  the tests where this happened.
+* **Separate pieces.** Candidate domains are merged along the links of the
+  6-nearest-neighbour graph. If the candidate domains of the data cannot all be joined
+  because the tissue is in separate pieces, the pieces are joined by their closest spots
+  before the tree is built, and SigDoTS says so.
+

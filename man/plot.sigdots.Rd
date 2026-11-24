@@ -4,13 +4,7 @@
 \alias{plot.sigdots}
 \title{Plot a SigDoTS result}
 \usage{
-\method{plot}{sigdots}(
-  x,
-  type = c("domains", "candidates", "tree", "correlogram"),
-  test = NULL,
-  point_size = NULL,
-  ...
-)
+\method{plot}{sigdots}(x, type = c("domains", "candidates", "tree"), point_size = NULL, ...)
 }
 \arguments{
 \item{x}{A result of \code{\link[=sigdots]{sigdots()}}.}
@@ -18,27 +12,13 @@
 \item{type}{Which plot to draw, one of:
 \itemize{
 \item \code{"domains"} (the default): a map of the spots at their coordinates, each coloured by
-its domain, with the domain numbers and the boundaries between domains drawn in. Spots
-in a part of the tree that could not be tested are grey.
+its domain, with the domain numbers and the boundaries between domains drawn in.
 \item \code{"candidates"}: the same map coloured by candidate domain, with the boundaries of the final
 domains drawn in, so that you can see which candidate domains were merged.
 \item \code{"tree"}: the split tree, as \code{print(x)} shows it, as a diagram: every tested part with
 its decision, p-value and level; the parts that became domains in the colours of
 \code{"domains"}; the candidate domains along the bottom.
-\item \code{"correlogram"}: for one test (\code{test}), the spatial correlation of the noise, as
-SigDoTS estimated it for the single-domain model of that test. The points are the
-correlation between pairs of spots at each distance, after removing each candidate
-domain's mean and averaged over genes; the line is the correlation the fitted model gives
-(\code{eta} is the share of the noise variance that is spatially correlated, \code{ell} how far
-the correlation reaches). Distances are in units of the typical distance between
-neighbouring spots. The line following the points means the model describes the
-spatial correlation of the data.
 }}
-
-\item{test}{For \code{"correlogram"}: the node number of a tested part, as shown in brackets by
-\code{print(x)} and in the \code{node} column of \code{summary(x)$tests}. \code{NULL} (the default) means the
-first test, at the top of the tree. A part that was not tested has no correlogram and gives
-an error that lists the tested nodes.}
 
 \item{point_size}{For the two maps: the size of the points, a positive number. \code{NULL} (the
 default) means \verb{45 / sqrt(number of spots)}, kept between 0.2 and 3.}
@@ -49,10 +29,10 @@ default) means \verb{45 / sqrt(number of spots)}, kept between 0.2 and 3.}
 A ggplot object; printing it draws the plot.
 }
 \description{
-\code{plot(fit, type = ...)} draws one of four plots of a \code{\link[=sigdots]{sigdots()}} result: a map of the
-domains, a map of the candidate domains, the split tree, or the spatial correlation
-estimated at a test. Each plot is a ggplot2 object, so titles, colours and themes can be
-changed by adding to it as usual, and it can be saved with \code{ggplot2::ggsave()}.
+\code{plot(fit, type = ...)} draws one of three plots of a \code{\link[=sigdots]{sigdots()}} result: a map of the
+domains, a map of the candidate domains, or the split tree. Each plot is a ggplot2 object, so
+titles, colours and themes can be changed by adding to it as usual, and it can be saved with
+\code{ggplot2::ggsave()}.
 }
 \details{
 The maps draw each spot at its coordinates with equal scales on the two axes, and the y axis
@@ -62,22 +42,18 @@ downwards, so a map may appear upside down compared with the tissue image; add
 with a fixed palette of eight colours (more domains use \code{grDevices::hcl.colors()}); the
 boundaries are drawn between neighbouring spots of different domains. Each domain's number
 is written inside the domain, not on a boundary: for every spot of the domain, the distance
-to the nearest spot of another domain (or untested spot) or to the edge of the tissue is
+to the nearest spot of another domain or to the edge of the tissue is
 measured, and among the spots where it is at least three quarters of its largest value, the
 number goes to the one nearest the domain's mean position. A domain in several separate
 pieces is numbered once. The candidate map numbers its candidate domains in the same way.
-
-In the correlogram, points close to the line mean that the single-domain model describes the
-spatial correlation of the data at that test; points well above the line at short distances
-mean the model has less spatial correlation than the data, which can make splits easier to keep.
 }
 \examples{
 \donttest{
-fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, verbose = FALSE)
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+               verbose = FALSE)
 plot(fit)
 plot(fit, type = "candidates")
 plot(fit, type = "tree")
-plot(fit, type = "correlogram")
 plot(fit) + ggplot2::ggtitle("My title")
 }
 }

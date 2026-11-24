@@ -1,11 +1,10 @@
-# Each of v0.2.5.8's four files defined this operator; the package defines it once.
 `%||%` <- function(a, b) if (!is.null(a)) a else b
 
 # Joins the separate pieces of a spot graph (components of the k-NN graph, or of its restriction
 # to a part of the tree) by adding, for every piece but the largest, an edge from its spot that
 # is closest to a spot outside the piece to that spot; repeated until one piece remains. The
-# graph is unchanged when it is already connected. Used by the engine so that every clustering
-# of the spots has a connected group graph and the constrained tree can always be built.
+# graph is unchanged when it is already connected. Used by the engine only when the tree of the
+# observed candidate domains cannot be built because the spots form separate pieces.
 .connect_pieces <- function(spot_graph, coords) {
   memb <- igraph::components(spot_graph$graph)$membership
   n_pieces <- max(memb)

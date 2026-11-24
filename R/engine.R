@@ -1,4 +1,4 @@
-# spaSigClust v0.2.5.8HC -- Multi-cluster SHC-style wrapper
+# SigDoTS engine: the tree of candidate domains and the tests along it.
 # Observed tree: BayesSpace(K0) labels as leaves -> retained-component
 # adjacency when connected, otherwise all-component adjacency -> constrained HC
 # Node test: node-local null -> null local tree with K=Kv -> root-split CI
@@ -155,7 +155,9 @@ build_observed_global_tree <- function(
   bayesspace_args = list(),
   observed_clustering = NULL
 ) {
-  spot_graph <- .connect_pieces(build_knn_graph(coords = coords, k_nn = k_nn), coords)
+  spot_graph <- build_knn_graph(coords = coords, k_nn = k_nn)
+  # The candidate domains of the observed data come from the method the user chose; a failure
+  # of that method stops the run (no other method is substituted here).
   bs <- observed_clustering %||% run_clustering(
     X = X,
     coords = coords,
@@ -163,92 +165,60 @@ build_observed_global_tree <- function(
     cluster_method = cluster_method,
     seed = seed,
     pca_dims = ci_pca_dims,
-    bayesspace_args = bayesspace_args
+    bayesspace_args = bayesspace_args,
+    allow_fallback = FALSE
   )
-  tree <- build_contiguous_tree_from_labels(
-    X = X,
-    labels = bs$labels,
-    spot_graph = spot_graph,
-    ci_pca_dims = ci_pca_dims,
-    n_comp_min = n_comp_min,
-    K_expected = K0
-  )
+  build_tree <- function(g) {
+    build_contiguous_tree_from_labels(
+      X = X,
+      labels = bs$labels,
+      spot_graph = g,
+      ci_pca_dims = ci_pca_dims,
+      n_comp_min = n_comp_min,
+      K_expected = K0
+    )
+  }
+  # The tree is built on the spot graph as it is. Only when that fails and the spots form
+  # separate pieces (tissue in several parts) are the pieces joined by their closest spots
+  # (.connect_pieces()) and the tree built on the joined graph; the result records it.
+  pieces_joined <- FALSE
+  tree <- tryCatch(build_tree(spot_graph), error = function(e) e)
+  if (inherits(tree, "error")) {
+    if (igraph::components(spot_graph$graph)$no < 2L) stop(tree)
+    spot_graph <- .connect_pieces(spot_graph, coords)
+    tree <- build_tree(spot_graph)
+    pieces_joined <- TRUE
+  }
   if (as.integer(tree$node_table$leaf_count[tree$root_id]) != as.integer(K0)) {
     stop("Observed tree root leaf_count does not match K0.")
   }
   tree$spot_graph <- spot_graph
+  tree$pieces_joined <- pieces_joined
   tree$bayesspace <- bs
   tree$n_comp_min <- n_comp_min
   tree
 }
 
-# v0.2.5.6: every read of `null_args` uses `[[` rather than `$`. On a list, `$`
-# PARTIALLY matches names, so `null_args$ell` returned the value of `ell_method`
-# whenever a caller set `ell_method` without an explicit `ell` -- and `null_args$eta`
-# returned `eta_min` the same way, which is silent. v0.2.5.4's own end-to-end check
-# passed only because it happened to pass `ell = NULL` explicitly. `[[` matches
-# exactly, so an absent name is NULL and falls through to its default.
-# Fit node-local spatial single-domain null.
-#
-# `child_group` and `feature_group` are integer vectors over the node's spots giving the
-# leaf (initial group) of each spot; the engine passes the same vector for both. The spatial fit
-# estimates (ell, eta) from pairs of spots in the same leaf, so the between-leaf mean
-# differences the node is testing for never enter the correlogram; the gene side is
-# estimated after the leaf means are removed by GLS (core:
-# whitened_rows_without_group_means()).
-fit_node_spatial_null <- function(X_v, coords_v, null_args = list(), verbose = FALSE,
-                                  child_group = NULL, feature_group = NULL,
-                                  order_seed = NULL) {
-  # Package: the spatial parameters always come from the within-group correlogram fit (v0.2.5.8's
-  # ell_method = "within_child", centring = "analytic", gene_weighting = "none",
-  # ell_search = "refine"), on the Matern 3/2 kernel, and the gene side always uses
-  # feature_centring = "leaves_gls". The other options of v0.2.5.8 (fixed fifth-neighbour
-  # rule, Moran's I, supplied ell/eta, rbf kernel, grand-mean gene side, z-scoring,
-  # "auto" backend, fallback) are not part of the package.
-  r_cap <- as.integer(null_args[["r_cap"]] %||% 80L)
+# Fit the single-domain null at a node. The spatial covariance is specified, not estimated:
+# Matern 3/2 with length scale ell = the median distance from a spot of the node to its
+# `ell_neighbor`-th nearest spot of the node (5 by default), plus the nugget. The gene side is
+# estimated about the node's mean, from the spatially whitened data.
+# Every read of `null_args` uses `[[` rather than `$`: on a list, `$` partially matches names.
+fit_node_spatial_null <- function(X_v, coords_v, null_args = list(), verbose = FALSE) {
+  r_cap <- as.integer(null_args[["r_cap"]] %||% 30L)
   ridge <- as.numeric(null_args[["ridge"]] %||% 1e-6)
   spatial_method <- match.arg(
-    null_args[["spatial_method"]] %||% "vecchia",
-    choices = c("exact", "vecchia")
+    null_args[["spatial_method"]] %||% "auto",
+    choices = c("auto", "exact", "vecchia")
   )
   max_exact_peak_gib <- as.numeric(null_args[["max_exact_peak_gib"]] %||% 16)
   vecchia_neighbors <- as.integer(null_args[["vecchia_neighbors"]] %||% 60L)
   nugget <- as.numeric(null_args[["nugget"]] %||% ridge)
-  if (is.null(child_group)) {
-    stop("The spatial fit needs `child_group`; the caller did not supply the leaves under the node.")
+  ell_neighbor <- as.integer(null_args[["ell_neighbor"]] %||% 5L)
+  if (!is.finite(ell_neighbor) || ell_neighbor < 1L) {
+    stop("null_args$ell_neighbor must be a positive integer.")
   }
-  if (is.null(feature_group)) {
-    stop("The gene side needs `feature_group`; the caller did not supply the leaves under the node.")
-  }
-
-  ell_range <- as.numeric(null_args[["ell_range"]] %||% c(0.3, 40))
-  ell_candidates <- as.integer(null_args[["ell_candidates"]] %||% 160L)
-  spatial_estimate <- estimate_node_spatial_params(
-    X_v = X_v,
-    coords_v = coords_v,
-    group = child_group,
-    ell_grid_mult = exp(seq(log(ell_range[1]), log(ell_range[2]), length.out = ell_candidates)),
-    eta_bounds = c(as.numeric(null_args[["eta_min"]] %||% 1e-2), 1),
-    pairs_per_bin = as.integer(null_args[["correlogram_pairs_per_bin"]] %||% 4000L),
-    min_pairs_per_bin = as.integer(null_args[["correlogram_min_pairs"]] %||% 200L),
-    verbose = verbose
-  )
-  if (!isTRUE(spatial_estimate$converged)) {
-    # Not an error of the run: the caller (node_pvalue_multicluster) catches this class, leaves
-    # the node untested and reports it.
-    pb <- spatial_estimate$pair_bins
-    stop(structure(class = c("sigdots_spatial_fit_failure", "error", "condition"), list(
-      message = sprintf("The spatial parameters could not be estimated at this node (%s).",
-        spatial_estimate$reason %||% "unknown"),
-      call = NULL,
-      reason = spatial_estimate$reason %||% "unknown",
-      usable_bins = if (is.null(pb)) NA_integer_ else length(pb$usable),
-      largest_bin_pairs = if (is.null(pb) || !length(pb$n_pairs)) NA_integer_ else max(pb$n_pairs),
-      within_group_pairs = if (is.null(pb)) NA_integer_ else pb$total_within_pairs
-    )))
-  }
-  ell <- spatial_estimate$ell
-  eta <- spatial_estimate$eta
+  ell <- median_knn_distance(coords_v, k = ell_neighbor)
 
   spatial_backend <- build_spatial_backend_auto(
     coords = coords_v,
@@ -256,18 +226,11 @@ fit_node_spatial_null <- function(X_v, coords_v, null_args = list(), verbose = F
     nugget = nugget,
     max_exact_peak_gib = max_exact_peak_gib,
     vecchia_neighbors = vecchia_neighbors,
-    force_method = spatial_method,
-    eta = eta,
-    order_seed = order_seed
+    force_method = spatial_method
   )
   mu <- colMeans(X_v)
   X_centered <- sweep(X_v, 2L, mu, "-")
   X_whitened <- spatial_whiten(spatial_backend, X_centered)
-  gr <- whitened_rows_without_group_means(spatial_backend, X_whitened, feature_group)
-  X_whitened <- gr$rows
-  gene_side <- list(feature_centring = "leaves_gls", n_groups = gr$n_groups,
-    n_rows = gr$n_rows, removed_energy_share = gr$removed_energy_share,
-    group_sizes = gr$group_sizes)
   fc <- spiked_cov_est_from_whitened(
     Xw = X_whitened,
     mu = mu,
@@ -279,10 +242,7 @@ fit_node_spatial_null <- function(X_v, coords_v, null_args = list(), verbose = F
     feature = fc,
     mu = fc$mu,
     ell_used = ell,
-    eta_used = eta,
-    spatial_estimate = spatial_estimate,
-    estimate_used = TRUE,
-    gene_side = gene_side
+    ell_neighbor = ell_neighbor
   )
 }
 
@@ -313,10 +273,9 @@ simulate_node_null <- function(null_fit, n, p) {
       spatial_backend$n_neighbors %||% NA_integer_
     ),
     GpGp_version = spatial_backend$GpGp_version %||% NA_character_,
-    # v0.2.5.4: the spatial parameters the null actually used, so a saved run can
-    # be audited without reconstructing the fit. eta is 1 under "fixed_5nn".
+    # The spatial parameters the null used, so a saved run can be audited without
+    # reconstructing the fit.
     ell = spatial_backend$ell %||% NA_real_,
-    eta = spatial_backend$eta %||% NA_real_,
     nugget = spatial_backend$nugget %||% NA_real_
   )
 }
@@ -350,7 +309,8 @@ build_local_null_subtree <- function(
   ci_pca_dims = 30L,
   n_comp_min = 0.05,
   cluster_method = "kmeans",
-  bayesspace_args = list()
+  bayesspace_args = list(),
+  allow_fallback = TRUE
 ) {
   bs <- run_clustering(
     X = X_v_rep,
@@ -359,7 +319,8 @@ build_local_null_subtree <- function(
     cluster_method = cluster_method,
     seed = seed,
     pca_dims = ci_pca_dims,
-    bayesspace_args = bayesspace_args
+    bayesspace_args = bayesspace_args,
+    allow_fallback = allow_fallback
   )
   tree <- build_contiguous_tree_from_labels(
     X = X_v_rep,
@@ -402,14 +363,13 @@ compute_node_ci_null <- function(X_v_rep, null_tree) {
   stats::pnorm(x, mean = mu, sd = sigma, lower.tail = TRUE)
 }
 
-# Node-level Monte Carlo p-value in multi-cluster setting.
-# v0.2.3.2: SHC-style sequential null-replicate stopping. After each batch of
-# valid replicates we update b_valid and c_b = #{CI_null <= CI_obs}, then check
+# Node-level p-value. Sequential stopping of the Monte Carlo p-value: with b_valid valid
+# simulated datasets and c_b = #{CI_null <= CI_obs},
 #   p_lower = (1 + c_b) / (1 + B_max)
 #   p_upper = (1 + c_b + (B_max - b_valid)) / (1 + B_max)
-# Once b_valid >= B_min, if p_lower > alpha_star we certify (no remaining
-# replicate can make the result significant); if p_upper <= alpha_star we
-# reject (no remaining replicate can make it nonsignificant).
+# Once b_valid >= B_min, if p_lower > alpha_star the node is kept whole (no remaining
+# replicate can make the result significant); if p_upper <= alpha_star it is split (no
+# remaining replicate can make it nonsignificant).
 node_pvalue_multicluster <- function(
   observed_tree,
   node_id,
@@ -436,8 +396,8 @@ node_pvalue_multicluster <- function(
   normal_band_multiplier = 10
 ) {
   # pvalue_method: "bootstrap" (the Monte Carlo p-value) or "normal_adaptive" (the normal
-  # approximation of v0.2.5.8: normal_n_initial replicates, then up to normal_n_refine when
-  # the first p-value lies within a factor normal_band_multiplier of the level).
+  # approximation: normal_n_initial replicates, then up to normal_n_refine when the first
+  # p-value lies within a factor normal_band_multiplier of the level).
   pvalue_method <- match.arg(pvalue_method)
   B_min_int <- as.integer(B_min)
   B_max_int <- as.integer(B_max)
@@ -530,57 +490,23 @@ node_pvalue_multicluster <- function(
 
   CI_obs <- compute_node_ci_observed(observed_tree, node_id, X)
 
-  # Package: the spot graph restricted to this part may fall into separate pieces (a layer cut
-  # by a fold; spots whose neighbours all belong to other groups). A simulated dataset whose
-  # clustering gives a piece a group of its own then has no connected tree, and v0.2.5.8
-  # stopped (seen 2026-10-29 on DLPFC section 151673 with BANKSY groups). The pieces are joined
-  # by their closest spots (.connect_pieces()); a connected spot graph gives a connected group
-  # graph for every clustering. Nothing changes when the graph is already connected.
+  # The spot graph restricted to this node may fall into separate pieces (a layer cut by a fold;
+  # spots whose neighbours all belong to other candidate domains). Their sizes are reported with
+  # the test. A simulated dataset whose clustering gives a piece a candidate domain of its own
+  # has no connected tree: it is invalid and is replaced (below).
   pieces <- sort(igraph::components(spot_graph_v$graph)$csize, decreasing = TRUE)
-  if (length(pieces) > 1L) {
-    if (verbose) message(sprintf("    [Node %d] its spots form %d separate pieces (%s); joined by their closest spots.",
-                                 node_id, length(pieces), paste(pieces, collapse = ", ")))
-    spot_graph_v <- .connect_pieces(spot_graph_v, coords_v)
-  }
 
   if (verbose) message(sprintf("    [Node %d] Fitting spatial null (kernel=matern32)...", node_id))
-  # The leaves of the candidate subtree under the node group both the spatial estimate
-  # (v0.2.5.8's centring_partition = "leaves") and the gene side (feature_centring =
-  # "leaves_gls"); v0.2.5.8 built the same vector twice.
-  leaf_group_v <- leaf_group_for_node(observed_tree, node_id, idx_v)
-  # The option SigDoTS.v0258_compatible = TRUE restores two v0.2.5.8 behaviours that made
-  # results depend on the number of cores (the Vecchia ordering drawn from the global random
-  # stream; the stopping rule checked only after each batch). It exists for the package's
-  # bit-for-bit checks against v0.2.5.8 only.
-  v0258_compatible <- isTRUE(getOption("SigDoTS.v0258_compatible", FALSE))
-  # The Vecchia ordering's seed: this test's own, distinct from its replicates' seeds
-  # (seed + node_id * 100000 + b, b >= 1).
-  order_seed <- if (v0258_compatible) NULL else as.integer(seed) + as.integer(node_id) * 100000L
-  null_fit <- tryCatch(fit_node_spatial_null(
+  # The option SigDoTS.batch_stopping = TRUE checks the stopping rule once per batch of
+  # replicates, as the research code does; the replicates used then depend on n_cores. It
+  # exists for the package's number-by-number checks against the research code only.
+  batch_stopping <- isTRUE(getOption("SigDoTS.batch_stopping", FALSE))
+  null_fit <- fit_node_spatial_null(
     X_v = X_v,
     coords_v = coords_v,
     null_args = null_args,
-    verbose = verbose,
-    child_group = leaf_group_v,
-    feature_group = leaf_group_v,
-    order_seed = order_seed
-  ), sigdots_spatial_fit_failure = function(e) e)
-  if (inherits(null_fit, "sigdots_spatial_fit_failure")) {
-    if (verbose) message(sprintf("    [Node %d] %s", node_id, conditionMessage(null_fit)))
-    return(list(
-      tested = FALSE,
-      reason_skipped = "spatial_fit_failed",
-      n_v = n_v,
-      Kv = Kv,
-      CI_obs = CI_obs,
-      alpha_star = alpha_star,
-      spatial_fit_reason = null_fit$reason,
-      spatial_fit_usable_bins = null_fit$usable_bins,
-      spatial_fit_largest_bin_pairs = null_fit$largest_bin_pairs,
-      spatial_fit_within_group_pairs = null_fit$within_group_pairs,
-      min_pairs_per_bin = as.integer(null_args[["correlogram_min_pairs"]] %||% 200L)
-    ))
-  }
+    verbose = verbose
+  )
   spatial_backend_diagnostics <- .summarize_spatial_backend(null_fit$spatial)
 
   n_cores_use <- max(1L, min(as.integer(n_cores), B_max_int))
@@ -606,20 +532,28 @@ node_pvalue_multicluster <- function(
   }
 
   p_v <- ncol(X_v)
-  # Simulated datasets whose top split is too small (2026-11-09). A part is tested only if both
-  # sides of its split have at least min_child_size spots, and the same is asked of the top
-  # split of every simulated dataset. One that fails is REPLACED: it is not counted, and the
-  # next one in seed order is drawn, so the test still gets its planned number of valid
-  # simulated datasets. Simulated dataset b of a test has the seed seed + node_id * 100000 + b
-  # for b = 1, 2, 3, ... (computed from b, since replaced ones take b beyond B_max), so the
-  # ones used depend only on their order, never on n_cores. If the replaced ones outnumber the
-  # valid ones, the part is left untested, like a part whose spatial parameters cannot be
-  # estimated: this is checked when the test ends, and the test ends at once when more than
-  # B_max have been replaced, because the valid ones can then no longer catch up. Until
-  # 0.2.5.8 such a simulated dataset stopped the run ("null_root_split_below_min_child_size").
-  # Where none occurs, every number is as before.
+  # Invalid simulated datasets. A simulated dataset is valid when the candidate pipeline gives
+  # a testable top split on it. It is invalid when the pipeline fails on it (for example, its
+  # candidate domains cannot all be joined along the spot graph) or when a side of its top
+  # split has fewer than min_child_size spots. An invalid one is not counted, and the next one
+  # in seed order is drawn, up to max(20, ceiling(B_max / 4)) extra draws for the test. If that
+  # limit is reached, the p-value is computed from the valid ones.
+  # Simulated dataset b of a test has the seed seed + node_id * 100000 + b for b = 1, 2, 3, ...,
+  # so the ones used depend only on their order, never on n_cores.
   rep_seed_base <- as.integer(seed) + as.integer(node_id) * 100000L
   min_child_int <- as.integer(min_child_size)
+  max_failed_reps <- as.integer(
+    null_args[["max_failed_reps"]] %||% max(20L, ceiling(0.25 * B_max_int))
+  )
+  if (!is.finite(max_failed_reps) || max_failed_reps < 0L) {
+    stop("null_args$max_failed_reps must be a non-negative integer.")
+  }
+  # The normal approximation draws at most B_max simulated datasets in all.
+  attempt_cap <- if (identical(pvalue_method, "bootstrap")) B_max_int + max_failed_reps else B_max_int
+  # A simulated dataset numbered above 99999 would take its seed from the next node's block.
+  if (attempt_cap > 99999L) stop("A test would need more than 99999 null replicates.")
+  # If the clustering method fails on a simulated dataset, k-means takes its place (on by default).
+  allow_fallback <- if (is.null(null_args[["allow_fallback"]])) TRUE else isTRUE(null_args[["allow_fallback"]])
 
   mc_one_rep <- function(b) {
     rep_seed_b <- rep_seed_base + as.integer(b)
@@ -632,26 +566,23 @@ node_pvalue_multicluster <- function(
         Kv = Kv, seed = rep_seed_b,
         ci_pca_dims = ci_pca_dims, n_comp_min = n_comp_min,
         cluster_method = cluster_method,
-        bayesspace_args = bayesspace_args
+        bayesspace_args = bayesspace_args,
+        allow_fallback = allow_fallback
       )
 
       rs <- extract_root_split_from_tree(t_null)
       if (length(rs$left_spots) < min_child_int ||
           length(rs$right_spots) < min_child_int) {
-        # Not an error: this simulated dataset is replaced by the next one in seed order.
-        list(
-          replaced = TRUE,
-          left_n = length(rs$left_spots),
-          right_n = length(rs$right_spots)
-        )
-      } else {
-        ci_val <- compute_node_ci_null(X_v_rep = Xb, null_tree = t_null)
-
-        list(
-          ci = ci_val,
-          tree_adjacency = .summarize_tree_adjacency(t_null)
-        )
+        stop("null_root_split_below_min_child_size")
       }
+
+      ci_val <- compute_node_ci_null(X_v_rep = Xb, null_tree = t_null)
+
+      list(
+        ci = ci_val,
+        tree_adjacency = .summarize_tree_adjacency(t_null),
+        clustering_method = t_null$bayesspace$method %||% NA_character_
+      )
     }, error = function(e) e)
   }
 
@@ -667,17 +598,38 @@ node_pvalue_multicluster <- function(
   CI_null <- numeric(0)
   null_adjacency_sources <- character(0)
   null_component_filter_reasons <- character(0)
+  # Invalid simulated datasets: how many, their numbers, and why.
   failures <- 0L
-  # The simulated datasets replaced because their top split had a side below min_child_size
-  # (how many, and their numbers), and whether more than B_max have been replaced.
-  n_replaced <- 0L
-  replaced_reps <- integer(0)
-  too_many_replaced <- FALSE
+  failed_reps <- integer(0)
+  failure_messages <- character(0)
+  # Valid simulated datasets on which k-means took the place of the clustering method.
+  n_fallback_clusterings <- 0L
   early_stop_reason <- NA_character_
   mc_t0 <- proc.time()[3]
   next_idx <- 1L
   p_lower_now <- NA_real_
   p_upper_now <- NA_real_
+
+  is_valid_rep <- function(res) {
+    !is.null(res) && !inherits(res, "error") && !inherits(res, "try-error") &&
+      is.list(res) && "ci" %in% names(res) && length(res$ci) == 1L && is.finite(res$ci)
+  }
+
+  record_invalid_rep <- function(res, rep_b) {
+    failures <<- failures + 1L
+    failed_reps <<- c(failed_reps, as.integer(rep_b))
+    msg <- if (inherits(res, "error")) {
+      conditionMessage(res)
+    } else if (inherits(res, "try-error")) {
+      as.character(res)[1]
+    } else if (is.null(res)) {
+      "MC worker failed"
+    } else {
+      "malformed MC worker result"
+    }
+    failure_messages <<- c(failure_messages, msg)
+    invisible(NULL)
+  }
 
   append_valid_rep <- function(res, rep_b) {
     CI_null <<- c(CI_null, as.numeric(res$ci))
@@ -690,6 +642,9 @@ node_pvalue_multicluster <- function(
       null_component_filter_reasons,
       tree_adjacency$component_filter_reason %||% NA_character_
     )
+    if (identical(res$clustering_method, "kmeans_fallback")) {
+      n_fallback_clusterings <<- n_fallback_clusterings + 1L
+    }
     invisible(NULL)
   }
 
@@ -726,96 +681,85 @@ node_pvalue_multicluster <- function(
     diagnostics
   }
 
-  # The result of a node left untested because its replaced simulated datasets outnumber its
-  # valid ones (traverse_tree_topdown() records it; nothing below it is tested).
-  untested_replaced_result <- function() {
-    if (verbose) message(sprintf(
-      paste0("    [Node %d] %d null replicates had a first split with a side below ",
-             "min_child_size=%d and were replaced; %d were valid. The node is left untested."),
-      node_id, n_replaced, min_child_int, length(CI_null)))
+  # What every result of this node reports about its simulated datasets.
+  rep_counts <- function() {
     list(
-      tested = FALSE,
-      reason_skipped = "null_splits_mostly_below_min_child_size",
-      n_v = n_v,
-      Kv = Kv,
-      CI_obs = CI_obs,
-      valid_CI_null = CI_null,
-      alpha_star = alpha_star,
-      pvalue_method = pvalue_method,
-      piece_sizes = piece_sizes,
       n_valid_reps = length(CI_null),
       n_failed_reps = failures,
-      n_replaced_reps = n_replaced,
-      replaced_reps = replaced_reps,
-      min_child_size = min_child_int,
+      n_replaced_reps = failures,
+      replaced_reps = failed_reps,
+      failure_counts = as.list(table(failure_messages)),
+      n_attempted_reps = next_idx - 1L,
+      attempt_cap = attempt_cap,
+      n_fallback_clusterings = n_fallback_clusterings,
+      min_child_size = min_child_int
+    )
+  }
+  budget_fields <- function() {
+    list(
       B_min = B_min_int,
       B_max = B_max_int,
       B_max_configured = bootstrap_budget$configured,
       B_max_required = bootstrap_budget$required,
       B_max_effective = bootstrap_budget$effective,
       bootstrap_B_max_cap = bootstrap_budget$cap,
-      bootstrap_resolution_sufficient =
-        bootstrap_budget$resolution_sufficient,
-      minimum_attainable_p = bootstrap_budget$minimum_attainable_p,
-      diagnostics = node_diagnostics(
-        null_fit = null_fit,
-        spatial_backend = spatial_backend_diagnostics
-      )
+      bootstrap_resolution_sufficient = bootstrap_budget$resolution_sufficient,
+      minimum_attainable_p = bootstrap_budget$minimum_attainable_p
     )
   }
-  # A simulated dataset numbered above 99999 would take its seed from the next node's block.
-  check_rep_number <- function(b) {
-    if (b > 99999L) stop("A test would need more than 99999 null replicates.")
-    invisible(NULL)
+  # The result of a node that could not be tested because of its simulated datasets. The node
+  # is kept whole (it cannot be split without a test), and the reason is reported.
+  not_tested_result <- function(reason, ...) {
+    c(
+      list(
+        tested = FALSE,
+        reason_skipped = reason,
+        n_v = n_v,
+        Kv = Kv,
+        CI_obs = CI_obs,
+        valid_CI_null = CI_null,
+        alpha_star = alpha_star,
+        pvalue_method = pvalue_method,
+        piece_sizes = piece_sizes
+      ),
+      rep_counts(),
+      budget_fields(),
+      list(diagnostics = node_diagnostics(
+        null_fit = null_fit,
+        spatial_backend = spatial_backend_diagnostics,
+        failures = failures,
+        failure_messages = unique(failure_messages),
+        attempted_reps = next_idx - 1L,
+        ...
+      ))
+    )
   }
 
-  # Package (2026-11-01): the normal approximation of v0.2.5.8 (wrapper lines 885-1035). A
-  # replicate that fails stops the run, as in the Monte Carlo branch below (strict mode is the
-  # only mode). The replicates used are always numbers 1..normal_n_initial, then up to
-  # normal_n_refine, so the result does not depend on n_cores. (2026-11-09: plus the numbers
-  # that replace replicates whose top split is too small, in order.)
+  # The normal approximation: normal_n_initial valid simulated datasets, then up to
+  # normal_n_refine when the first p-value lies within a factor normal_band_multiplier of the
+  # level. Invalid ones are replaced in seed order, so the ones used do not depend on n_cores.
   if (identical(pvalue_method, "normal_adaptive")) {
     run_until_valid <- function(target_valid) {
-      # Replaced replicates do not use up the B_max replicate numbers, and more than B_max of
-      # them end the test. Without any, the batches are as before.
-      while ((next_idx - 1L - n_replaced) < B_max_int && length(CI_null) < target_valid &&
-             !too_many_replaced) {
+      while (next_idx <= attempt_cap && length(CI_null) < target_valid) {
         remaining_valid <- target_valid - length(CI_null)
-        batch_end <- next_idx + min(batch_size, remaining_valid,
-                                    B_max_int - (next_idx - 1L - n_replaced)) - 1L
-        check_rep_number(batch_end)
+        batch_end <- min(next_idx + min(batch_size, remaining_valid) - 1L, attempt_cap)
         batch_idx <- next_idx:batch_end
 
         if (verbose) {
           elapsed_mc <- proc.time()[3] - mc_t0
           message(sprintf(
-            "    [Node %d] Normal MC batch %d-%d/%d  (target_valid=%d, b_valid=%d, fail=%d, replaced=%d, cores=%d, elapsed=%.0fs)",
-            node_id, next_idx, batch_end, B_max_int, target_valid,
-            length(CI_null), failures, n_replaced, length(batch_idx), elapsed_mc))
+            "    [Node %d] Normal MC batch %d-%d/%d  (target_valid=%d, b_valid=%d, invalid=%d, cores=%d, elapsed=%.0fs)",
+            node_id, next_idx, batch_end, attempt_cap, target_valid,
+            length(CI_null), failures, length(batch_idx), elapsed_mc))
         }
 
         batch_results <- run_batch(batch_idx)
         for (i in seq_along(batch_results)) {
           res <- batch_results[[i]]
-          if (is.null(res) || inherits(res, "error") || inherits(res, "try-error")) {
-            failures <<- failures + 1L
-            msg <- if (inherits(res, "error")) res$message else "MC worker failed"
-            stop(msg)
-          } else if (isTRUE(res$replaced)) {
-            n_replaced <<- n_replaced + 1L
-            replaced_reps <<- c(replaced_reps, batch_idx[i])
-            if (n_replaced > B_max_int) {
-              too_many_replaced <<- TRUE
-              break
-            }
-          } else if (
-            is.list(res) && "ci" %in% names(res) &&
-              length(res$ci) == 1L && is.finite(res$ci)
-          ) {
+          if (is_valid_rep(res)) {
             append_valid_rep(res, batch_idx[i])
           } else {
-            failures <<- failures + 1L
-            stop("MC worker returned a malformed result.")
+            record_invalid_rep(res, batch_idx[i])
           }
         }
 
@@ -824,138 +768,84 @@ node_pvalue_multicluster <- function(
     }
 
     run_until_valid(normal_n_initial_int)
-    if (n_replaced > length(CI_null)) return(untested_replaced_result())
     if (length(CI_null) < normal_n_initial_int) {
-      return(list(
-        tested = FALSE,
-        reason_skipped = "insufficient_valid_normal_replicates",
-        n_v = n_v,
-        Kv = Kv,
-        CI_obs = CI_obs,
-        alpha_star = alpha_star,
-        pvalue_method = pvalue_method,
-        n_valid_reps = length(CI_null),
-        n_failed_reps = failures,
-        n_replaced_reps = n_replaced,
-        piece_sizes = piece_sizes,
-        diagnostics = node_diagnostics(
-          null_fit = null_fit,
-          spatial_backend = spatial_backend_diagnostics,
-          failures = failures
-        )
-      ))
+      return(not_tested_result("insufficient_valid_normal_replicates"))
     }
 
     mu_initial <- mean(CI_null[seq_len(normal_n_initial_int)])
     sigma_initial <- stats::sd(CI_null[seq_len(normal_n_initial_int)])
     p_initial <- .normal_lower_tail_p(CI_obs, mu_initial, sigma_initial)
     if (!is.finite(p_initial)) {
-      return(list(
-        tested = FALSE,
-        reason_skipped = "invalid_normal_approximation",
-        n_v = n_v,
-        Kv = Kv,
-        CI_obs = CI_obs,
-        alpha_star = alpha_star,
-        pvalue_method = pvalue_method,
-        n_valid_reps = length(CI_null),
-        n_failed_reps = failures,
-        n_replaced_reps = n_replaced,
-        piece_sizes = piece_sizes,
-        diagnostics = node_diagnostics(
-          null_fit = null_fit,
-          spatial_backend = spatial_backend_diagnostics,
-          normal_mu_initial = mu_initial,
-          normal_sigma_initial = sigma_initial
-        )
-      ))
+      return(not_tested_result("invalid_normal_approximation",
+        normal_mu_initial = mu_initial, normal_sigma_initial = sigma_initial))
     }
 
     band_low <- alpha_star / normal_band_multiplier
     band_high <- alpha_star * normal_band_multiplier
     normal_used_refine <- p_initial >= band_low && p_initial <= band_high
     if (normal_used_refine) run_until_valid(normal_n_refine_int)
-    if (n_replaced > length(CI_null)) return(untested_replaced_result())
 
     b_valid <- length(CI_null)
     normal_mu <- mean(CI_null)
     normal_sigma <- stats::sd(CI_null)
     pval <- .normal_lower_tail_p(CI_obs, normal_mu, normal_sigma)
     if (!is.finite(pval)) {
-      return(list(
-        tested = FALSE,
-        reason_skipped = "invalid_normal_approximation",
-        n_v = n_v,
-        Kv = Kv,
-        CI_obs = CI_obs,
-        alpha_star = alpha_star,
-        pvalue_method = pvalue_method,
-        n_valid_reps = b_valid,
-        n_failed_reps = failures,
-        n_replaced_reps = n_replaced,
-        piece_sizes = piece_sizes,
-        diagnostics = node_diagnostics(
-          null_fit = null_fit,
-          spatial_backend = spatial_backend_diagnostics,
-          normal_mu = normal_mu,
-          normal_sigma = normal_sigma
-        )
-      ))
+      return(not_tested_result("invalid_normal_approximation",
+        normal_mu = normal_mu, normal_sigma = normal_sigma))
     }
 
-    # v0.2.5.8 wrote "normal_refine_to_50" / "normal_stop_after_10" whatever the two numbers
-    # were; the package writes the numbers used (the same strings at the defaults).
     early_stop_reason <- if (normal_used_refine) {
       sprintf("normal_refine_to_%d", normal_n_refine_int)
     } else {
       sprintf("normal_stop_after_%d", normal_n_initial_int)
     }
-    return(list(
-      tested = TRUE,
-      reason_skipped = NA_character_,
-      n_v = n_v,
-      Kv = Kv,
-      CI_obs = CI_obs,
-      CI_null = CI_null,
-      raw_p = pval,
-      p_lower = NA_real_,
-      p_upper = NA_real_,
-      b_valid = b_valid,
-      early_stop_reason = early_stop_reason,
-      piece_sizes = piece_sizes,
-      significant_decision = pval <= alpha_star,
-      alpha_star = alpha_star,
-      n_valid_reps = b_valid,
-      n_failed_reps = failures,
-      n_replaced_reps = n_replaced,
-      replaced_reps = replaced_reps,
-      B_min = B_min_int,
-      B_max = B_max_int,
-      pvalue_method = pvalue_method,
-      normal_n_reps = b_valid,
-      normal_used_refine = normal_used_refine,
-      normal_mu = normal_mu,
-      normal_sigma = normal_sigma,
-      normal_p_initial = p_initial,
-      diagnostics = node_diagnostics(
-        null_fit = null_fit,
-        spatial_backend = spatial_backend_diagnostics,
-        normal_mu_initial = mu_initial,
-        normal_sigma_initial = sigma_initial,
-        normal_band = c(lower = band_low, upper = band_high)
+    return(c(
+      list(
+        tested = TRUE,
+        reason_skipped = NA_character_,
+        n_v = n_v,
+        Kv = Kv,
+        CI_obs = CI_obs,
+        CI_null = CI_null,
+        raw_p = pval,
+        p_lower = NA_real_,
+        p_upper = NA_real_,
+        b_valid = b_valid,
+        early_stop_reason = early_stop_reason,
+        attempt_cap_reached = FALSE,
+        piece_sizes = piece_sizes,
+        significant_decision = pval <= alpha_star,
+        alpha_star = alpha_star
+      ),
+      rep_counts(),
+      list(
+        B_min = B_min_int,
+        B_max = B_max_int,
+        pvalue_method = pvalue_method,
+        normal_n_reps = b_valid,
+        normal_used_refine = normal_used_refine,
+        normal_mu = normal_mu,
+        normal_sigma = normal_sigma,
+        normal_p_initial = p_initial,
+        diagnostics = node_diagnostics(
+          null_fit = null_fit,
+          spatial_backend = spatial_backend_diagnostics,
+          failures = failures,
+          failure_messages = unique(failure_messages),
+          attempted_reps = next_idx - 1L,
+          normal_mu_initial = mu_initial,
+          normal_sigma_initial = sigma_initial,
+          normal_band = c(lower = band_low, upper = band_high)
+        )
       )
     ))
   }
 
-  # A null replicate that fails stops the run (v0.2.5.8's strict mode, now the only mode):
-  # dropping it would change the p-value without saying so. A replicate whose top split is too
-  # small is not a failure: it is replaced (above), and the number replaced is recorded.
-  # The loop runs until the test has B_max valid replicates (until 0.2.5.8: until replicate
-  # number B_max); the replicate numbers go beyond B_max by the number replaced. Without
-  # replaced replicates, the batches are as before.
-  while (length(CI_null) < B_max_int && !too_many_replaced) {
-    batch_end <- next_idx + min(batch_size, B_max_int - length(CI_null)) - 1L
-    check_rep_number(batch_end)
+  # The Monte Carlo p-value. The loop runs until the test has B_max valid simulated datasets,
+  # the stopping rule decides, or the limit on extra draws is reached.
+  while (next_idx <= attempt_cap && length(CI_null) < B_max_int) {
+    remaining_valid <- B_max_int - length(CI_null)
+    batch_end <- min(next_idx + min(batch_size, remaining_valid) - 1L, attempt_cap)
     batch_idx <- next_idx:batch_end
 
     if (verbose) {
@@ -964,52 +854,39 @@ node_pvalue_multicluster <- function(
       rate <- if (done_so_far > 0L) elapsed_mc / done_so_far else NA_real_
       eta <- if (!is.na(rate)) rate * (B_max_int - length(CI_null)) else NA_real_
       message(sprintf(
-        "    [Node %d] MC batch %d-%d/%d  (b_valid=%d, fail=%d, replaced=%d, cores=%d, elapsed=%.0fs, ETA<=%.0fs)",
-        node_id, next_idx, batch_end, B_max_int,
-        length(CI_null), failures, n_replaced, length(batch_idx),
+        paste0("    [Node %d] MC attempts %d-%d/%d  (target_valid=%d, b_valid=%d, invalid=%d, ",
+               "cores=%d, elapsed=%.0fs, ETA<=%.0fs)"),
+        node_id, next_idx, batch_end, attempt_cap, B_max_int,
+        length(CI_null), failures, length(batch_idx),
         elapsed_mc, ifelse(is.na(eta), 0, eta)))
     }
 
     batch_results <- run_batch(batch_idx)
-    # The package checks the stopping rule after every replicate, in replicate order, and
-    # ignores the rest of the batch once it stops; so the replicates used, b_valid and the
-    # p-value are those of a one-core run, whatever n_cores is. (Decisions never depended on
-    # the batch size: the rule stops only when the outcome is certain.) v0.2.5.8 checked once
-    # per batch; v0258_compatible keeps that.
+    # The stopping rule is checked after every replicate, in replicate order, and the rest of
+    # the batch is ignored once it stops; so the replicates used, b_valid and the p-value are
+    # those of a one-core run, whatever n_cores is. (Decisions never depend on the batch size:
+    # the rule stops only when the outcome is certain.) The research code checks once per
+    # batch; SigDoTS.batch_stopping keeps that.
+    n_used <- length(batch_results)
     for (i in seq_along(batch_results)) {
       res <- batch_results[[i]]
-      if (is.null(res) || inherits(res, "error") || inherits(res, "try-error")) {
-        failures <- failures + 1L
-        msg <- if (inherits(res, "error")) res$message else "MC worker failed"
-        stop(msg)
-      } else if (isTRUE(res$replaced)) {
-        # Replaced, in replicate order. More than B_max of them end the test.
-        n_replaced <- n_replaced + 1L
-        replaced_reps <- c(replaced_reps, batch_idx[i])
-        if (n_replaced > B_max_int) {
-          too_many_replaced <- TRUE
-          break
-        }
-      } else if (
-        is.list(res) && "ci" %in% names(res) &&
-          length(res$ci) == 1L && is.finite(res$ci)
-      ) {
+      if (is_valid_rep(res)) {
         append_valid_rep(res, batch_idx[i])
       } else {
-        failures <- failures + 1L
-        stop("MC worker returned a malformed result.")
+        record_invalid_rep(res, batch_idx[i])
       }
-      if (!v0258_compatible && i < length(batch_results) && length(CI_null) >= B_min_int) {
+      if (!batch_stopping && i < length(batch_results) && length(CI_null) >= B_min_int) {
         b_now <- length(CI_null)
         c_now <- sum(CI_null <= CI_obs)
         if ((1 + c_now) / (1 + B_max_int) > alpha_star ||
             (1 + c_now + (B_max_int - b_now)) / (1 + B_max_int) <= alpha_star) {
+          n_used <- i
           break
         }
       }
     }
 
-    next_idx <- batch_end + 1L
+    next_idx <- batch_idx[n_used] + 1L
     b_valid <- length(CI_null)
     c_b <- sum(CI_null <= CI_obs)
     p_lower_now <- (1 + c_b) / (1 + B_max_int)
@@ -1021,7 +898,6 @@ node_pvalue_multicluster <- function(
         node_id, b_valid, c_b, p_lower_now, p_upper_now, alpha_star))
     }
 
-    if (too_many_replaced) break
     if (b_valid >= B_min_int) {
       if (p_lower_now > alpha_star) {
         early_stop_reason <- "certify_p_lower_gt_alpha"
@@ -1040,8 +916,18 @@ node_pvalue_multicluster <- function(
     }
   }
 
-  # Where the replaced replicates outnumber the valid ones, the node is left untested.
-  if (n_replaced > length(CI_null)) return(untested_replaced_result())
+  # No valid simulated dataset at all: the node cannot be tested.
+  if (length(CI_null) == 0L) return(not_tested_result("all_null_replicates_failed"))
+
+  # The limit on extra draws was reached before B_max valid simulated datasets were available
+  # and before the stopping rule decided: the p-value is computed from the valid ones, and the
+  # node is split only if it is at most alpha_star.
+  attempt_cap_reached <- is.na(early_stop_reason) && length(CI_null) < B_max_int
+  if (attempt_cap_reached && verbose) {
+    message(sprintf(
+      "    [Node %d] limit of %d draws reached with %d valid and %d invalid simulated datasets (target %d).",
+      node_id, attempt_cap, length(CI_null), failures, B_max_int))
+  }
 
   b_valid <- length(CI_null)
   c_b <- sum(CI_null <= CI_obs)
@@ -1055,43 +941,40 @@ node_pvalue_multicluster <- function(
     significant_decision <- FALSE
   }
 
-  list(
-    tested = TRUE,
-    reason_skipped = NA_character_,
-    n_v = n_v,
-    Kv = Kv,
-    CI_obs = CI_obs,
-    CI_null = CI_null,
-    raw_p = pval,
-    p_lower = p_lower_now,
-    p_upper = p_upper_now,
-    b_valid = b_valid,
-    early_stop_reason = early_stop_reason,
-    piece_sizes = piece_sizes,
-    significant_decision = significant_decision,
-    alpha_star = alpha_star,
-    n_valid_reps = b_valid,
-    n_failed_reps = failures,
-    n_replaced_reps = n_replaced,
-    replaced_reps = replaced_reps,
-    B_min = B_min_int,
-    B_max = B_max_int,
-    B_max_configured = bootstrap_budget$configured,
-    B_max_required = bootstrap_budget$required,
-    B_max_effective = bootstrap_budget$effective,
-    bootstrap_B_max_cap = bootstrap_budget$cap,
-    bootstrap_resolution_sufficient =
-      bootstrap_budget$resolution_sufficient,
-    minimum_attainable_p = bootstrap_budget$minimum_attainable_p,
-    pvalue_method = pvalue_method,
-    normal_n_reps = NA_integer_,
-    normal_used_refine = NA,
-    normal_mu = NA_real_,
-    normal_sigma = NA_real_,
-    normal_p_initial = NA_real_,
-    diagnostics = node_diagnostics(
-      null_fit = null_fit,
-      spatial_backend = spatial_backend_diagnostics
+  c(
+    list(
+      tested = TRUE,
+      reason_skipped = NA_character_,
+      n_v = n_v,
+      Kv = Kv,
+      CI_obs = CI_obs,
+      CI_null = CI_null,
+      raw_p = pval,
+      p_lower = p_lower_now,
+      p_upper = p_upper_now,
+      b_valid = b_valid,
+      early_stop_reason = early_stop_reason,
+      attempt_cap_reached = attempt_cap_reached,
+      piece_sizes = piece_sizes,
+      significant_decision = significant_decision,
+      alpha_star = alpha_star
+    ),
+    rep_counts(),
+    budget_fields(),
+    list(
+      pvalue_method = pvalue_method,
+      normal_n_reps = NA_integer_,
+      normal_used_refine = NA,
+      normal_mu = NA_real_,
+      normal_sigma = NA_real_,
+      normal_p_initial = NA_real_,
+      diagnostics = node_diagnostics(
+        null_fit = null_fit,
+        spatial_backend = spatial_backend_diagnostics,
+        failures = failures,
+        failure_messages = unique(failure_messages),
+        attempted_reps = next_idx - 1L
+      )
     )
   )
 }
@@ -1125,7 +1008,7 @@ traverse_tree_topdown <- function(
   B_max_int <- as.integer(B_max)
   n_total <- nrow(X)
   # The Monte Carlo budget (B_max raised to what the level needs) means nothing for the normal
-  # approximation; v0.2.5.8 reported NA then (wrapper lines 1265 and 1399).
+  # approximation; it is reported as NA then.
   na_budget <- list(configured = NA_integer_, required = NA_real_, effective = NA_integer_,
                     cap = NA_integer_, resolution_sufficient = NA, minimum_attainable_p = NA_real_)
   node_budget <- function(alpha_star) {
@@ -1224,12 +1107,9 @@ traverse_tree_topdown <- function(
       outcome <- if (isTRUE(res$tested)) {
         sprintf("%s (%d simulated datasets)", if (isTRUE(res$significant)) "split" else "no split",
                 as.integer(res$b_valid))
-      } else if (identical(res$reason_skipped, "spatial_fit_failed")) {
-        "NOT TESTED: the spatial parameters could not be estimated"
-      } else if (identical(res$reason_skipped, "null_splits_mostly_below_min_child_size")) {
-        sprintf(paste0("NOT TESTED: %d simulated datasets had a top split with fewer than %d spots ",
-                       "on a side, against %d valid ones"),
-                as.integer(res$n_replaced_reps), as.integer(res$min_child_size), as.integer(res$n_valid_reps))
+      } else if (identical(res$reason_skipped, "all_null_replicates_failed")) {
+        sprintf("NOT TESTED: none of %d simulated datasets gave a testable split; kept whole",
+                as.integer(res$n_attempted_reps))
       } else sprintf("not tested (%s)", res$reason_skipped %||% "unknown")
       message(sprintf("  test at node %d (%d spots, %d candidate domains): %s [%.0f s]",
                       node_id, n_v, as.integer(Kv_display), outcome, node_elapsed))
@@ -1260,12 +1140,6 @@ traverse_tree_topdown <- function(
     if (isTRUE(res$significant)) {
       visit(node$left_child_id)
       visit(node$right_child_id)
-    } else if (isTRUE(res$reason_skipped %in% c("spatial_fit_failed",
-                                                "null_splits_mostly_below_min_child_size"))) {
-      # Not a domain: the test could not be done (the spatial parameters could not be estimated,
-      # or the replaced simulated datasets outnumber the valid ones), so neither this node nor
-      # anything below it was tested.
-      untested_nodes <<- c(untested_nodes, node_id)
     } else {
       certified_nodes <<- c(certified_nodes, node_id)
     }
@@ -1382,7 +1256,6 @@ traverse_tree_topdown <- function(
   certified_regions <- lapply(certified_nodes, function(nid) {
     list(node_id = nid, spot_indices = observed_tree$spot_indices[[nid]])
   })
-  # Package: no node is certified when the spatial fit fails at the root (v0.2.5.8 stopped the run then);
   # paste0() of a zero-length vector returns "node_", so name only when non-empty.
   names(certified_regions) <- if (length(certified_nodes)) paste0("node_", certified_nodes) else character(0)
   untested_nodes <- sort(unique(untested_nodes))
@@ -1404,19 +1277,17 @@ traverse_tree_topdown <- function(
 }
 
 # The SigDoTS engine (internal; the user-facing function is sigdots()).
-# 1) builds the observed label-level tree: initial clustering into K0 groups (k-means on the
-#    first ci_pca_dims principal components by default), retained-component adjacency,
-#    constrained Ward merging of group centroids in the same principal components;
-# 2) tests its internal nodes top-down; at each node it fits the node-local null (the within-group correlogram fit for
-#    eta and ell, leaves_gls for the gene side), simulates null replicates, clusters each
-#    into Kv groups with `cluster_method`, and compares the root split's cluster index (on
-#    the node's full expression matrix) with the observed one, sequentially;
+# 1) builds the observed label-level tree: initial clustering into K0 groups with
+#    `cluster_method`, retained-component adjacency, constrained Ward merging of group centroids
+#    in the first ci_pca_dims principal components;
+# 2) tests its internal nodes top-down; at each node it fits the node-local null (Matern 3/2
+#    spatial covariance with the length scale of the node's ell_neighbor-th nearest spots, gene
+#    covariance about the node's mean), simulates null replicates, clusters each into Kv groups
+#    with `cluster_method`, and compares the root split's cluster index (on the node's full
+#    expression matrix) with the observed one, sequentially;
 # 3) the per-node level is alpha * (n_v - 1) / (n - 1).
-# Arguments as in v0.2.5.8, less the options that are not part of the package: B,
-# time_profile, profile, script_dir, core_script_path.
-# `null_args` keeps r_cap, ridge, nugget, spatial_method ("exact" or "vecchia"),
-# max_exact_peak_gib, vecchia_neighbors, eta_min, correlogram_pairs_per_bin and
-# correlogram_min_pairs.
+# `null_args` takes r_cap, ridge, nugget, spatial_method ("auto", "exact" or "vecchia"),
+# max_exact_peak_gib, vecchia_neighbors, ell_neighbor, allow_fallback and max_failed_reps.
 # Returns list(observed_tree, node_table, certified_regions, node_results, settings,
 # diagnostics).
 spa_sigtest_multicluster <- function(
@@ -1603,3 +1474,4 @@ spa_sigtest_multicluster <- function(
   )
 }
 # nolint end
+

@@ -27,9 +27,8 @@
       mid <- if (!is.na(k)) switch(t$decision[k],
           "split" = ": split",
           "no split" = ": no split",
-          "not tested: spatial fit" = sprintf(": %s NOT TESTED (spatial parameters could not be estimated)", g$mark),
-          "not tested: simulated splits too small" =
-            sprintf(": %s NOT TESTED (too many simulated datasets with a side below min_child_size)", g$mark),
+          "not tested: no valid simulated dataset" =
+            sprintf(": %s NOT TESTED (no valid simulated dataset)", g$mark),
           sprintf(": %s", t$decision[k])) else ""
       tail <- if (!is.na(dom)) sprintf("   => DOMAIN %d", dom) else ""
       paste0(head, mid, tail)
@@ -49,9 +48,6 @@
   sizes <- tabulate(fit$domains[!is.na(fit$domains)], nbins = length(fit$domain_nodes))
   s <- if (length(sizes)) sprintf("Number of domains: %d   (spots per domain: %s)", length(fit$domain_nodes),
                                   paste(sizes, collapse = ", ")) else "Number of domains: 0"
-  if (length(fit$untested_nodes))
-    s <- c(s, sprintf("Not tested: %d part(s) of the tree with %d spots in all (marked [!] below)",
-                      length(fit$untested_nodes), sum(is.na(fit$domains))))
   s
 }
 
@@ -69,15 +65,16 @@
 #' @details
 #' The printed summary has four parts: the settings (header lines), the number of domains, the
 #' split tree, and the tests table, followed, where they apply, by the tests in which simulated
-#' datasets were replaced, the parts that could not be tested, the parts whose spots fall into
-#' separate pieces, and a note when the candidate domains were supplied by you.
+#' datasets were invalid and replaced, the parts whose spots fall into separate pieces, and a
+#' note when the candidate domains were supplied by you.
 #'
 #' @section The header lines:
 #' * `Data`: the number of spots and genes, and, for an object, where the expression came from.
 #' * `Start`: how the candidate domains were made (`cluster_method`, or "labels supplied by the
 #'   user") and how many there are.
-#' * `Spatial`: the computation of the spatial covariance (Vecchia approximation with its number
-#'   of neighbours, or exact).
+#' * `Spatial`: the computation of the spatial covariance (the full matrix, the Vecchia
+#'   approximation with its number of neighbours, or the automatic choice between them by the
+#'   memory a test needs).
 #' * `Level`: `alpha`, the significance level for the whole tree.
 #' * `P-values`: "Monte Carlo", or "normal approximation" with its numbers of simulated datasets
 #'   (see `pvalue_method` in [sigdots()]).
@@ -91,10 +88,9 @@
 #' `=> DOMAIN k` marks a part that was not split further: it is the k-th domain, and the
 #' lines under it list the candidate domains it contains with their numbers of spots. A single
 #' candidate domain is never tested; when its parent is split, it is a domain by itself.
-#' `[!] NOT TESTED` marks a part that could not be tested, because its spatial parameters could
-#' not be estimated or because too many of its simulated datasets had a top split with a side
-#' smaller than `min_child_size`; its spots get no domain. The tree is drawn with box-drawing
-#' characters, or with `|--` and `` `-- `` where the console cannot show them.
+#' `[!] NOT TESTED` marks a part for which no simulated dataset gave a testable split; it is
+#' reported as a domain. The tree is drawn with box-drawing characters, or with `|--` and
+#' `` `-- `` where the console cannot show them.
 #'
 #' @section The tests table:
 #' One row per part of the tree that the testing reached, from the top. The printed table shows
@@ -106,10 +102,11 @@
 #' * `statistic`: the split statistic of the data, between 0 and 1: the within-group sum of
 #'   squares of the two sides of the split divided by the total sum of squares, over all genes.
 #'   A smaller value means a clearer split;
-#' * `null_used`: the number of simulated single-domain datasets the test used. A simulated
-#'   dataset whose top split leaves fewer than `min_child_size` spots on a side is replaced by
-#'   a new one and is not counted here; the summary lists the tests where this happened, with
-#'   the number replaced;
+#' * `null_used`: the number of valid simulated single-domain datasets the test used. An
+#'   invalid one (its candidate domains cannot all be joined along the spot links, or a side of
+#'   its top split has fewer than `min_child_size` spots) is replaced by a new one and is not
+#'   counted here; the summary lists the tests where this happened, with the number replaced
+#'   and the reasons;
 #' * `p_value` (printed as `p`): the p-value of the test. With the Monte Carlo p-value it is
 #'   (1 + the number of simulated datasets whose statistic was at most the observed one) /
 #'   (1 + `null_used`), so with few simulated datasets it can take only a few values; the
@@ -120,23 +117,22 @@
 #'   of n spots, which keeps the probability of any false split in the whole tree at most
 #'   `alpha`;
 #' * `decision`: `split` when `p_value <= level`, `no split` otherwise, or why the part was not
-#'   tested: `not tested: spatial fit` (the spatial parameters could not be estimated because
-#'   the part has too few spots; its spots get no domain),
-#'   `not tested: simulated splits too small` (the simulated datasets whose top split left
-#'   fewer than `min_child_size` spots on a side outnumbered the valid ones; its spots get no
-#'   domain), `not tested: too few spots` or
-#'   `not tested: a side too small` (smaller than `min_node_size` or `min_child_size` of
-#'   [sigdots_control()]; reported as a domain), `not tested: B_cap too small` (the level is so
-#'   small that more than `B_cap` simulated datasets would be needed; reported as a domain).
+#'   tested: `not tested: no valid simulated dataset` (none of the simulated datasets gave a
+#'   testable split), `not tested: too few spots` or `not tested: a side too small` (smaller
+#'   than `min_node_size` or `min_child_size` of [sigdots_control()]),
+#'   `not tested: B_cap too small` (the level is so small that more than `B_cap` simulated
+#'   datasets would be needed). A part that is not tested is reported as a domain.
 #'
 #' @section Separate pieces:
-#' The tree needs the spots of each tested part to be connected through their nearest-neighbour
-#' links (`k_nn` of [sigdots_control()]). Where they fall into separate pieces (a layer cut by a
-#' fold of the tissue, or a few spots whose neighbours all belong to other candidate domains),
-#' SigDoTS joins each smaller piece to the rest by a link between their closest spots, repeatedly
-#' until all are connected, before it builds the trees of the data and of the simulated datasets.
-#' Nothing changes for parts whose spots are connected. `summary()` lists the parts where this
-#' happened, with the sizes of the pieces (for example "242, 49, 14 and 3 single spots").
+#' Candidate domains are merged along the nearest-neighbour links of their spots (`k_nn` of
+#' [sigdots_control()]). The spots of a tested part may fall into separate pieces on these links
+#' (a layer cut by a fold of the tissue, or a few spots whose neighbours all belong to other
+#' candidate domains). `summary()` lists such parts with the sizes of their pieces (for example
+#' "242, 49, 14 and 3 single spots"). A simulated dataset in which a piece gets a candidate
+#' domain of its own cannot be arranged in a tree; it is invalid and is replaced. If the
+#' candidate domains of the data themselves cannot all be joined because the whole sample is in
+#' separate pieces, SigDoTS joins each smaller piece to the rest by a link between their closest
+#' spots before it builds the tree, and says so.
 #'
 #' @return `print()` returns its argument invisibly. `summary()` returns a list of class
 #'   `"summary.sigdots"` with two elements: `fit`, the result, and `tests`, the table described
@@ -146,7 +142,8 @@
 #'   [sigdots()] for the components of the result.
 #' @examples
 #' \donttest{
-#' fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, verbose = FALSE)
+#' fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+#'                verbose = FALSE)
 #' fit
 #' summary(fit)
 #' summary(fit)$tests
@@ -186,9 +183,14 @@ print.summary.sigdots <- function(x, ...) {
   cat(sprintf("Start:    %s; %d candidate domains\n",
               if (isTRUE(s$candidate_labels_supplied)) "labels supplied by the user"
               else if (s$cluster_method == "kmeans") sprintf("k-means on %d principal components", s$n_pcs)
+              else if (s$cluster_method == "banksy") "BANKSY"
+              else if (s$cluster_method == "bayesspace") "BayesSpace"
               else s$cluster_method, s$K0))
-  cat(sprintf("Spatial:  %s\n", if (s$spatial_method == "exact") "exact computation"
-              else sprintf("Vecchia approximation (%d neighbours)", s$vecchia_neighbors)))
+  cat(sprintf("Spatial:  %s\n", switch(s$spatial_method,
+    exact = "full matrix",
+    vecchia = sprintf("Vecchia approximation (%d neighbours)", s$vecchia_neighbors),
+    sprintf("full matrix up to %g GiB per test, Vecchia approximation (%d neighbours) above",
+            s$control$max_exact_memory_gib, s$vecchia_neighbors))))
   cat(sprintf("Level:    %g for the whole tree\n", s$alpha))
   cat(sprintf("P-values: %s\n\n", if (identical(s$pvalue_method, "normal_adaptive"))
     sprintf("normal approximation (%d simulated datasets per test, %d when p is near the level)",
@@ -208,30 +210,24 @@ print.summary.sigdots <- function(x, ...) {
                       decision = tested$decision, check.names = FALSE)
     print(tab, row.names = FALSE, right = TRUE)
   }
-  repl <- tested[!is.na(tested$null_replaced) & tested$null_replaced > 0L, , drop = FALSE]
+  repl <- t[!is.na(t$null_replaced) & t$null_replaced > 0L, , drop = FALSE]
   if (nrow(repl)) {
-    cat(sprintf("\nSimulated datasets replaced, because their top split left fewer than %d spots on a side (min_child_size):\n",
-                s$control$min_child_size))
-    writeLines(sprintf("  [%d] %d replaced, %d used", repl$node, repl$null_replaced, repl$null_used))
+    cat("\nInvalid simulated datasets (not counted; replaced by the next ones in seed order):\n")
+    writeLines(sprintf("  [%d] %d invalid, %d valid%s: %s", repl$node, repl$null_replaced,
+                       ifelse(is.na(repl$null_used), 0L, repl$null_used),
+                       ifelse(repl$limit_reached, sprintf(" of %d planned (limit on extra draws reached)", repl$null_max), ""),
+                       repl$null_invalid_reasons))
   }
-  nofit <- t[t$decision == "not tested: spatial fit", , drop = FALSE]
-  if (nrow(nofit)) {
-    cat("\nNot tested, because the spatial parameters could not be estimated (too few spots); these spots have no domain:\n")
-    writeLines(sprintf("  [%d] %d spots, candidate domains %s", nofit$node, nofit$spots, nofit$candidate_domains))
-  }
-  small <- t[t$decision == "not tested: simulated splits too small", , drop = FALSE]
-  if (nrow(small)) {
-    cat(sprintf(paste0("\nNot tested, because the simulated datasets whose top split left fewer than %d spots on a side ",
-                       "(min_child_size) outnumbered the valid ones; these spots have no domain:\n"),
-                s$control$min_child_size))
-    writeLines(sprintf("  [%d] %d spots, candidate domains %s (%d simulated datasets replaced)", small$node, small$spots,
-                       small$candidate_domains, small$null_replaced))
+  fb <- t[!is.na(t$null_kmeans_fallback) & t$null_kmeans_fallback > 0L, , drop = FALSE]
+  if (nrow(fb)) {
+    cat(sprintf("\nSimulated datasets on which %s failed and k-means took its place:\n", s$cluster_method))
+    writeLines(sprintf("  [%d] %d of %d", fb$node, fb$null_kmeans_fallback, fb$null_used))
   }
   disc <- t[!is.na(t$pieces), , drop = FALSE]
   if (length(fit$spot_pieces) > 1L || nrow(disc)) {
-    cat(sprintf("\nSpots in separate pieces on the %d-nearest-neighbour graph (joined by their closest spots for the tree):\n", s$control$k_nn))
+    cat(sprintf("\nSpots in separate pieces on the %d-nearest-neighbour graph:\n", s$control$k_nn))
     if (length(fit$spot_pieces) > 1L)
-      cat(sprintf("  all spots: pieces of %s\n", .pieces_text(fit$spot_pieces)))
+      cat(sprintf("  all spots: pieces of %s (joined by their closest spots to build the tree)\n", .pieces_text(fit$spot_pieces)))
     if (nrow(disc)) writeLines(sprintf("  [%d] %d spots: pieces of %s", disc$node, disc$spots,
                                        vapply(strsplit(disc$pieces, ","), function(v) .pieces_text(as.integer(v)), character(1))))
   }
