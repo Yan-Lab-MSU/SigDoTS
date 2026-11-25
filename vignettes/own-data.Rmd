@@ -175,7 +175,7 @@ for a part of the tree with n spots.
 * `spatial_method = "vecchia"`: always the Vecchia approximation with `vecchia_neighbors = 60`
   neighbours. Memory and time grow roughly linearly with n.
 
-## 4. Run time, cores and memory
+## 4. Large datasets: run time, cores and memory
 
 Almost all of the time goes into the simulated datasets, each of which is clustered as the
 data were. A test uses up to `B_max = 120` of them, or more where its level requires it, and
@@ -184,7 +184,7 @@ stops early when its decision cannot change.
 Measured with BANKSY candidate domains (`K0 = 15`) on one core, by the number of spots or
 cells in the part being tested:
 
-| Spots or cells in the part | Time per simulated dataset | Peak memory of the R process |
+| Spots or cells in the part | Time per simulated dataset | Peak memory of one process |
 |---:|---:|---:|
 | 1,189 | 1.3 s | at most 2.6 GiB |
 | 3,784 | 5.5 s | at most 3.3 GiB |
@@ -192,13 +192,22 @@ cells in the part being tested:
 | 25,343 (Vecchia approximation) | 45 s | at most 10.3 GiB |
 | 365,416 (a whole Xenium section, Vecchia approximation) | 10.1 min | 92 GiB |
 
+Up to 25,343 spots, the memory figures are upper bounds: the process that measured them also
+ran the paper's earlier code on the same part.
+
 * `n_cores` runs the simulated datasets of a test in parallel (Linux and macOS; on Windows
   SigDoTS uses one core). The result is the same for any number of cores.
-* Every core holds its own copy of the data, so choose `n_cores` by the memory available. On
-  the 25,343-cell part, 4 cores were 2.9 times as fast as one, 8 cores 4.4 times, 16 cores
-  6.1 times and 32 cores 6.3 times: 4 to 8 cores give most of the gain.
-* `pvalue_method = "normal_adaptive"` uses 10 or 50 simulated datasets per test whatever the
-  level, which shortens the lower tests of a large tree.
+* Every core holds its own copy of the data, so choose `n_cores` by the memory available. A
+  whole Xenium section needs about 92 GiB per core: the paper's analysis of one, with 8 cores,
+  used 673 GiB in all and took 33 hours.
+* More cores help less than in proportion. On the 25,343-cell part, 4 cores were 2.9 times as
+  fast as one, 8 cores 4.4 times, 16 cores 6.1 times and 32 cores 6.3 times: 4 to 8 cores give
+  most of the gain.
+* `pvalue_method = "normal_adaptive"` uses 10 simulated datasets per test, or 50 when the
+  result is near the level, whatever the level. Use it when a large tree has many lower tests:
+  their small levels would otherwise need hundreds of simulated datasets each (about 200 for a
+  part with a tenth of the spots). It assumes that the simulated statistics are roughly
+  normal; the Monte Carlo p-value, the default and the one the paper's analyses use, does not.
 
 ## 5. Options you will rarely change
 

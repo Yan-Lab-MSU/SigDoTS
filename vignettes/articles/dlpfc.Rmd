@@ -8,53 +8,73 @@ knitr::opts_chunk$set(collapse = TRUE, comment = "#>", dpi = 96, out.width = "85
 res <- readRDS("dlpfc_results.rds")
 library(SigDoTS)
 library(ggplot2)
-n_dom <- length(res$fit_all$domain_nodes)
-tt <- summary(res$fit_all)$tests
-eta_all <- res$fit_all$tests$eta
+first_test <- function(fit, column) fit$tests[[column]][1]
+l3_k3 <- res$fit_l3[["K0_3"]]
+t6 <- res$fit_l6$tests
+sides <- res$l6_sides
+deep <- sides$domain[which.min(sides$median_distance_to_wm)]
+superficial <- setdiff(sides$domain, deep)
+px <- function(v) format(round(v), big.mark = ",")
+# Two panels side by side (grid only, no other package): the candidate domains and the domains.
+two_panels <- function(fit) {
+  p_cand <- plot(fit, type = "candidates") +
+    labs(title = sprintf("Candidate domains (%d)", length(fit$candidate_names)), subtitle = NULL)
+  p_dom <- plot(fit) +
+    labs(title = sprintf("Final domains (%d)", length(fit$domain_nodes)), subtitle = NULL)
+  grid::grid.newpage()
+  grid::pushViewport(grid::viewport(layout = grid::grid.layout(1, 2)))
+  print(p_cand, vp = grid::viewport(layout.pos.row = 1, layout.pos.col = 1))
+  print(p_dom, vp = grid::viewport(layout.pos.row = 1, layout.pos.col = 2))
+}
 ```
 
-This tutorial runs SigDoTS on a public 10x Genomics Visium section of human dorsolateral
-prefrontal cortex (DLPFC), sample 151673 of Maynard et al. (2021). The cortex is organised in
-layers, and this dataset comes with every spot labelled by hand with its layer (L1 to L6 and
-white matter), so the result of SigDoTS can be compared with an answer that is known
-independently. The section has `r format(res$n_spots, big.mark = ",")` spots over tissue.
+This tutorial repeats the two analyses of human dorsolateral prefrontal cortex (DLPFC) in the
+SigDoTS paper, on the public 10x Genomics Visium section 151673 of Maynard et al. (2021). The
+cortex is organised in layers, and every spot of this section is labelled by hand with its
+layer (Layer 1 to Layer 6 and white matter), so each analysis has an answer that is known
+independently of the test:
 
-The two runs below took `r sprintf("%.0f and %.0f seconds", res$timings[["whole_section"]], res$timings[["layer3"]])`
-on `r res$n_cores` cores (`r res$date`, SigDoTS `r res$versions[["SigDoTS"]]`, R `r sub("R version ([0-9.]+).*", "\\1", res$versions[["R"]])`, BANKSY `r res$versions[["Banksy"]]`).
+* **The interior of Layer 3, a negative control.** The middle of Layer 3 is one tissue.
+  BANKSY still divides it into two, three or four candidate domains when asked to; SigDoTS
+  should report one domain.
+* **Layer 6, a positive control.** Layer 6 has a superficial part, next to Layer 5, and a deep
+  part, next to the white matter. SigDoTS should report these two domains.
+
+The four runs below took `r secs <- sprintf("%.0f", res$timings[c("layer3_K2", "layer3_K3", "layer3_K4", "layer6_K3")]); paste(paste(secs[1:3], collapse = ", "), "and", secs[4])`
+seconds on `r res$n_cores` cores (`r res$date`, SigDoTS `r res$versions[["SigDoTS"]]`, R `r sub("R version ([0-9.]+).*", "\\1", res$versions[["R"]])`, BANKSY `r res$versions[["Banksy"]]`).
 To keep this page quick to build, the code is shown as it was run and the results are loaded
-from a saved file; running the code yourself gives the same results (same data, arguments and
-seed).
+from a saved file. From the public data, this code computes exactly the expression matrices
+and coordinates of the paper's analyses, and BANKSY gives the same candidate domains, so the
+domains are those of the paper. The p-values can differ slightly from the published ones,
+which were computed with the research code rather than the package (see `NEWS`); the
+decisions are the same.
 
-As in the SigDoTS paper, the candidate domains come from BANKSY, a domain-detection method that
-uses each spot's neighbourhood as well as its own expression, so that its candidate domains are
-spatially coherent. The package's built-in k-means does not use positions and, on real tissue, gives
-interleaved candidate domains that no merging can turn into layers (`cluster_method = "banksy"` below; the
-Banksy package needs R 4.4 or later).
+As in the paper, the candidate domains come from BANKSY, a domain-detection method that uses
+each spot's neighbourhood as well as its own expression, so that its candidate domains are
+spatially coherent (`cluster_method = "banksy"`; the Banksy package needs R 4.4 or later).
 
 ## The data
 
-The section is available as a `SpatialExperiment` object from the Bioconductor package
-STexampleData; the object holds the counts, the spot positions and the layer labels.
+The 12 DLPFC sections of Maynard et al. are available as one `SpatialExperiment` object from
+the Bioconductor package spatialLIBD. It holds the counts, the spot positions, the manual
+layers (`layer_guess_reordered`) and log-normalised counts (`logcounts`). The download is
+about 400 MB and is kept in a cache, so it happens once.
 
 ```{r load, eval = FALSE}
 # install.packages("BiocManager")
-# BiocManager::install(c("STexampleData", "scuttle", "scran", "Banksy", "SingleCellExperiment"))
+# BiocManager::install(c("spatialLIBD", "scran", "Banksy"))
 library(SigDoTS)
-library(SpatialExperiment)
-library(STexampleData)
-library(scuttle)
+library(spatialLIBD)
 library(scran)
 
-spe <- Visium_humanDLPFC()          # downloads once (about 100 MB), then cached
-spe
-#> class: SpatialExperiment
-#> dim: 33538 4992
-#> ...
-table(colData(spe)$ground_truth, useNA = "ifany")
+spe <- fetch_data(type = "spe")                  # the 12 sections of Maynard et al. (2021); downloaded once
+spe <- spe[, spe$sample_id == "151673"]          # section 151673
+layer <- spe$layer_guess_reordered               # the manual layer of each spot
+table(layer, useNA = "ifany")
 ```
 
 ```{r layers-table, echo = FALSE}
-table(layer = res$layer, useNA = "ifany")
+table(layer = factor(res$layer, levels = c("Layer1", "Layer2", "Layer3", "Layer4", "Layer5", "Layer6", "WM")), useNA = "ifany")
 ```
 
 ```{r layers-map, echo = FALSE, fig.width = 6, fig.height = 5.5, fig.alt = "The spots of section 151673 coloured by their manually annotated cortical layer"}
@@ -68,145 +88,160 @@ ggplot(lay, aes(x, y, colour = layer)) + geom_point(size = 0.7) + coord_equal() 
 
 ## Preparing the data
 
-Four lines: keep the spots over tissue, drop genes with almost no counts, log-normalise, and
-choose the 2,000 most variable genes. Any other normalisation and gene selection works as well.
+As in the paper, the expression of a gene in a spot is log(1 + 10,000 × count / spot total),
+where the spot total is taken over all genes, and SigDoTS uses the 2,000 genes with the largest
+biological variance, as estimated by scran's `modelGeneVar()` from spatialLIBD's `logcounts`.
 
 ```{r prepare, eval = FALSE}
-spe <- spe[, colData(spe)$in_tissue == 1]            # 3,639 spots over tissue
-spe <- spe[Matrix::rowSums(counts(spe)) >= 10, ]      # genes with at least 10 counts in all
-spe <- logNormCounts(spe)                             # adds the "logcounts" assay
-hvg <- getTopHVGs(modelGeneVar(spe), n = 2000)        # the 2,000 most variable genes
+lib <- Matrix::colSums(counts(spe))              # each spot's total count, over all genes
+hvg <- getTopHVGs(modelGeneVar(spe), n = 2000)   # the 2,000 most variable genes
+spe <- spe[hvg, ]
+assay(spe, "logcpm") <- log1p(t(t(as.matrix(counts(spe))) / lib) * 1e4)   # log(1 + 10,000 x count / total)
 ```
-
-With Bioconductor 3.23 (scuttle 1.22, scran 1.40), `logNormCounts()`, `modelGeneVar()` and
-`getTopHVGs()` print warnings that they, or functions they use, are deprecated in favour of the
-newer package scrapper. They still work: in R 4.6.1 with these versions, the two runs below
-give the same domains.
 
 The positions are pixel coordinates in the tissue image, where rows count downwards. Flipping
 the row axis makes the plots below appear the same way up as the image; the test does not
 care, because it uses only distances between spots.
 
 ```{r coords, eval = FALSE}
-coords <- spatialCoords(spe)
-coords_plot <- cbind(x = coords[, "pxl_col_in_fullres"], y = -coords[, "pxl_row_in_fullres"])
+xy <- spatialCoords(spe)
+coords <- cbind(x = xy[, "pxl_col_in_fullres"], y = -xy[, "pxl_row_in_fullres"])
 ```
 
-## The whole section
+The paper's settings differ from the package's defaults in three places, which every call
+below gives explicitly: the tree is built on 15 principal components (`n_pcs = 15`; the default
+is 30); BANKSY uses 20 principal components (`cluster_args = list(npcs = 20)`; by default the
+smaller of `n_pcs` and 20); and a split is tested only if each side has at least 8 spots
+(`sigdots_control(min_child_size = 8)`; the default is 10). Everything else is the default:
+BANKSY's λ = 0.2 and 15 neighbours, 20 to 120 simulated datasets per test, level 0.05 for the
+whole tree, seed 1.
 
-The layers are the domains one expects, so `K0`, the number of candidate domains, is set above
-the seven labels. With `K0 = 10`, BANKSY divides the section into 10 candidate domains (and every
-simulated dataset into as many candidate domains as the part of the tree being tested has), and SigDoTS
-decides which of them to merge.
+## The interior of Layer 3
 
-```{r run-all, eval = FALSE}
-fit <- sigdots(spe, coords = coords_plot, K0 = 10, genes = hvg, cluster_method = "banksy", n_cores = 10)
-fit
+The paper keeps the Layer 3 spots that lie away from both of its boundaries. For each Layer 3
+spot, the distance to the nearest Layer 2 spot, divided by the sum of the distances to the
+nearest Layer 2 spot and to the nearest Layer 4 spot, is its relative depth: 0 at Layer 2, 1 at
+Layer 4. The spots with relative depth between 0.25 and 0.75 form the interior.
+
+```{r interior, eval = FALSE}
+relative_depth <- function(target, inner, outer) {
+  d_inner <- apply(target, 1, function(p) min(sqrt((inner[, 1] - p[1])^2 + (inner[, 2] - p[2])^2)))
+  d_outer <- apply(target, 1, function(p) min(sqrt((outer[, 1] - p[1])^2 + (outer[, 2] - p[2])^2)))
+  d_inner / (d_inner + d_outer)
+}
+l3 <- which(layer == "Layer3")
+depth <- relative_depth(coords[l3, ], coords[which(layer == "Layer2"), ], coords[which(layer == "Layer4"), ])
+l3_interior <- l3[depth >= 0.25 & depth <= 0.75]
 ```
 
-```{r print-all, echo = FALSE}
-print(res$fit_all)
+This keeps `r format(length(res$l3_interior), big.mark = ",")` of the
+`r format(length(res$l3), big.mark = ",")` Layer 3 spots:
+
+```{r interior-map, echo = FALSE, fig.width = 6, fig.height = 5.5, fig.alt = "Section 151673: the Layer 3 spots, and among them the interior band that is analysed"}
+part <- rep("other spots", nrow(res$coords))
+part[res$l3] <- "Layer 3, near a boundary"
+part[res$l3_interior] <- "Layer 3 interior"
+dd <- data.frame(x = res$coords[, 1], y = res$coords[, 2],
+                 part = factor(part, levels = c("other spots", "Layer 3, near a boundary", "Layer 3 interior")))
+ggplot(dd[order(dd$part), ], aes(x, y, colour = part)) + geom_point(size = 0.7) + coord_equal() +
+  scale_colour_manual(values = c("grey88", "#a7d9c0", "#1baf7a"), name = NULL) +
+  theme_void() + ggtitle("Section 151673: the interior of Layer 3") +
+  theme(plot.title = element_text(face = "bold"))
 ```
 
-SigDoTS keeps all `r n_dom` candidate domains: every one of the `r nrow(tt)` splits is
-significant, with the observed statistic below that of every simulated single-domain dataset.
-The map of the domains next to the manual layers:
-
-```{r map-all, echo = FALSE, fig.width = 6, fig.height = 5.5, fig.alt = "The domains SigDoTS found in section 151673"}
-plot(res$fit_all)
-```
-
-How the domains relate to the layers (spots per domain and layer):
-
-```{r table-all, echo = FALSE}
-table(domain = domains(res$fit_all)$domain, layer = res$layer, useNA = "ifany")
-```
-
-The adjusted Rand index between the domains and the manual layers is
-`r sprintf("%.2f", res$ari_whole_section)` (1 would be a perfect match, 0 no better than
-chance). Two things explain the distance from 1. BANKSY's ten candidate domains cut the seven layers
-finely: Layer 1 into two bands (domains 1 and 2), Layers 2 and 3 into two (6 and 7), the white
-matter into three (8, 9 and 10), and the candidate domains covering Layers 4 to 6 (3, 4 and 5) each
-straddle two layers. SigDoTS can only merge the candidate domains, so a domain follows BANKSY's
-boundaries, and two layers that one candidate domain straddles cannot be separated. And SigDoTS
-kept the within-layer bands: at each of those splits the two sides differ in mean expression
-more than spatially correlated noise within one domain produces. Whether an outer and an
-inner band of Layer 1, or white matter next to the cortex and deep white matter, are
-different domains is a question for the biologist; the test reports that their expression
-differs. With fewer candidate domains (`K0 = 7`), they would follow the layers more coarsely.
-
-The tests, from the top of the tree:
-
-```{r tests-all, echo = FALSE}
-tt
-```
-
-```{r tree-all, echo = FALSE, fig.width = 9, fig.height = 5, out.width = "100%", fig.alt = "The split tree of the whole-section run"}
-plot(res$fit_all, type = "tree")
-```
-
-The spatial correlation that SigDoTS estimated for the single-domain model at the first test
-(`plot(fit, type = "correlogram")`): `eta` is the share of the noise variance that is
-spatially correlated, `ell` how far that correlation reaches, in units of the distance
-between neighbouring spots. Here `eta` is `r sprintf("%.2f", eta_all[1])` (between
-`r sprintf("%.2f", min(eta_all))` and `r sprintf("%.2f", max(eta_all))` over the nine tests):
-once the candidate domains' means are removed, the expression of neighbouring spots is only
-weakly correlated, so the simulated single-domain data are close to independent noise around
-a common mean.
-
-```{r correlogram-all, echo = FALSE, fig.width = 7, fig.height = 4.2, fig.alt = "Observed and fitted within-group correlation by distance, first test"}
-plot(res$fit_all, type = "correlogram")
-```
-
-## A layer of interest: Layer 3
-
-SigDoTS can be run on any subset of spots, for example the spots of one layer. Layer 3 is
-anatomically one unit; BANKSY divides it into three candidate domains, and SigDoTS tests
-whether the data support splitting it:
+SigDoTS with two, three and four candidate domains:
 
 ```{r run-l3, eval = FALSE}
-l3 <- which(colData(spe)$ground_truth == "Layer3")
-fit_l3 <- sigdots(spe[, l3], coords = coords_plot[l3, ], K0 = 3, genes = hvg, cluster_method = "banksy", n_cores = 10)
-fit_l3
+fit_l3 <- lapply(2:4, function(K0)
+  sigdots(spe[, l3_interior], coords = coords[l3_interior, ], K0 = K0, assay = "logcpm",
+          cluster_method = "banksy", cluster_args = list(npcs = 20), n_pcs = 15,
+          control = sigdots_control(min_child_size = 8), n_cores = 8))
+names(fit_l3) <- paste0("K0_", 2:4)
+fit_l3[["K0_3"]]
 ```
 
 ```{r print-l3, echo = FALSE}
-print(res$fit_l3)
+print(l3_k3)
 ```
 
-The split of Layer 3 is not significant (p = `r sprintf("%.2f", summary(res$fit_l3)$tests$p_value[1])`:
-`r res$fit_l3$tests$clearer[1]` of the `r summary(res$fit_l3)$tests$null_used[1]` simulated single-domain
-datasets split at least as clearly), so SigDoTS reports Layer 3 as one domain and does not test
-the lower split. On the left, BANKSY's three candidate domains; on the right, the one domain
-that SigDoTS reports:
+With every value of `K0`, the first test, which asks whether all
+`r length(res$l3_interior)` spots should be split in two, is not significant, so SigDoTS reports
+the interior of Layer 3 as one domain and does not test the lower splits:
 
-```{r map-l3, echo = FALSE, fig.width = 10, fig.height = 4.6, out.width = "100%", fig.alt = "Layer 3: BANKSY's three candidate domains (left) and the one domain SigDoTS reports (right)"}
-# Two panels side by side (grid only, no other package): the candidate domains and the domains.
-p_cand <- plot(res$fit_l3, type = "candidates") +
-  labs(title = sprintf("Candidate domains (%d)", length(res$fit_l3$candidate_names)), subtitle = NULL)
-p_dom <- plot(res$fit_l3) +
-  labs(title = sprintf("Final domains (%d)", length(res$fit_l3$domain_nodes)), subtitle = NULL)
-grid::grid.newpage()
-grid::pushViewport(grid::viewport(layout = grid::grid.layout(1, 2)))
-print(p_cand, vp = grid::viewport(layout.pos.row = 1, layout.pos.col = 1))
-print(p_dom, vp = grid::viewport(layout.pos.row = 1, layout.pos.col = 2))
+```{r table-l3, echo = FALSE}
+data.frame(
+  K0 = 2:4,
+  candidate_domains = vapply(res$fit_l3, function(f) length(f$candidate_names), integer(1)),
+  p_value = round(vapply(res$fit_l3, first_test, numeric(1), column = "p_value"), 3),
+  clearer = vapply(res$fit_l3, first_test, numeric(1), column = "clearer"),
+  null_used = vapply(res$fit_l3, first_test, numeric(1), column = "null_used"),
+  domains = vapply(res$fit_l3, function(f) length(f$domain_nodes), integer(1)),
+  row.names = NULL)
 ```
 
-## Two details in the output
+`clearer` is the number of simulated single-domain datasets whose top split was at least as
+clear as the observed one, out of `null_used`. With `K0 = 3`, BANKSY's three candidate domains
+(left) and the one domain that SigDoTS reports (right):
 
-`summary(fit)` for the whole section lists, after the tests, the parts of the tree whose spots
-fell into separate pieces on the 6-nearest-neighbour graph: Layer 1 is cut by a fold of the
-section into pieces of 242, 49 and 14 spots, and a few single spots at the boundaries between candidate
-domains have all their neighbours in other candidate domains. SigDoTS joins such pieces by their closest spots before
-building the tree, so that every simulated dataset has a connected tree; nothing else changes.
-
-```{r summary-all, echo = FALSE}
-summary(res$fit_all)
+```{r map-l3, echo = FALSE, fig.width = 10, fig.height = 4.6, out.width = "100%", fig.alt = "Layer 3 interior: BANKSY's three candidate domains (left) and the one domain SigDoTS reports (right)"}
+two_panels(l3_k3)
 ```
 
-The number of simulated datasets differs between tests (`null_used`): a test deep in the tree
-has a small level, and SigDoTS simulates as many datasets as that level needs, stopping as soon
-as the decision is certain.
+## Layer 6
+
+All `r length(res$l6)` spots labelled Layer 6, with three candidate domains:
+
+```{r run-l6, eval = FALSE}
+l6 <- which(layer == "Layer6")
+fit_l6 <- sigdots(spe[, l6], coords = coords[l6, ], K0 = 3, assay = "logcpm",
+                  cluster_method = "banksy", cluster_args = list(npcs = 20), n_pcs = 15,
+                  control = sigdots_control(min_child_size = 8), n_cores = 8)
+fit_l6
+```
+
+```{r print-l6, echo = FALSE}
+print(res$fit_l6)
+```
+
+The first test separates candidate domain 3 (`r t6$left_spots[1]` spots) from candidate domains
+1 and 2 (`r t6$right_spots[1]` spots): `r t6$clearer[1]` of the `r t6$null_used[1]` simulated
+single-domain datasets split as clearly (p = `r sprintf("%.4f", t6$p_value[1])`, below the level
+`r sprintf("%.2f", t6$level[1])`). The second test, inside those `r t6$right_spots[1]` spots, is
+not significant (p = `r sprintf("%.2f", t6$p_value[2])`, against its level
+`r sprintf("%.3f", t6$level[2])`), so candidate domains 1 and 2 stay together. The two domains
+are the two parts of Layer 6. For a spot of domain `r deep`, the median distance to the nearest
+white-matter spot is `r px(sides$median_distance_to_wm[deep])` pixels and to the nearest Layer 5
+spot `r px(sides$median_distance_to_layer5[deep])` pixels: it is the deep part. For domain
+`r superficial`, the two distances are `r px(sides$median_distance_to_wm[superficial])` and
+`r px(sides$median_distance_to_layer5[superficial])` pixels: the superficial part.
+
+```{r map-l6, echo = FALSE, fig.width = 10, fig.height = 4.6, out.width = "100%", fig.alt = "Layer 6: BANKSY's three candidate domains (left) and the two domains SigDoTS reports (right)"}
+two_panels(res$fit_l6)
+```
+
+The tests:
+
+```{r summary-l6, echo = FALSE}
+summary(res$fit_l6)
+```
+
+```{r tree-l6, echo = FALSE, fig.width = 7, fig.height = 4, out.width = "75%", fig.alt = "The split tree of the Layer 6 run"}
+plot(res$fit_l6, type = "tree")
+```
+
+The two tests used different numbers of simulated datasets (`null_used`), because SigDoTS stops
+drawing them as soon as the decision is certain. At the second test, `r t6$clearer[2]` of the
+first `r t6$null_used[2]` were already at least as clear as the observed split, so its p-value
+could no longer fall below its level; at the first, none of `r t6$null_used[1]` was, which is
+enough to know that the p-value would end below 0.05 even with all 120.
+
+In both analyses, the single-domain model's spatial correlation reaches the adjacent spots
+only: its length scale (`ell` in `fit$tests`) is the median distance from a spot of the part
+being tested to its fifth-nearest spot, which on the Visium grid is one of its six neighbours
+(`r sprintf("%.1f", t6$ell[1])` pixels here).
+
+The paper ran the same two analyses on sections 151674, 151675 and 151676 as well; replace
+`"151673"` in the second line of the code to run another section.
 
 ## Writing the result back
 
@@ -214,8 +249,8 @@ as the decision is certain.
 information, for whatever you do next:
 
 ```{r write-back, eval = FALSE}
-spe <- add_domains(spe, fit)
-head(colData(spe)[, c("ground_truth", "sigdots_domain", "sigdots_candidate_domain")])
+spe_l6 <- add_domains(spe[, l6], fit_l6)
+head(colData(spe_l6)[, c("layer_guess_reordered", "sigdots_domain", "sigdots_candidate_domain")])
 ```
 
 ## Versions used for this page

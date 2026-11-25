@@ -145,9 +145,10 @@ a Seurat or SpatialExperiment object. See
 
 * [Getting started](https://yan-lab-msu.github.io/SigDoTS/articles/SigDoTS.html): the demo
   above, line by line.
-* [Real data application](https://yan-lab-msu.github.io/SigDoTS/articles/dlpfc.html): a public
-  Visium section of human brain cortex with manually labelled layers, from download to the
-  domains, and one layer analysed on its own.
+* [Real data application](https://yan-lab-msu.github.io/SigDoTS/articles/dlpfc.html): the
+  paper's two analyses of a public Visium section of human brain cortex with manually labelled
+  layers, from download to the domains: the interior of Layer 3 (one domain) and Layer 6 (its
+  superficial and deep parts).
 * [Using SigDoTS on your own data](https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html):
   the five input forms (Seurat, SpatialExperiment, Scanpy file, counts, matrices), the choice of
   the candidate domains, exact or approximate spatial computation, run time and memory.

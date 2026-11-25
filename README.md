@@ -106,7 +106,7 @@ dim(sigdots_example$x)          # spots x genes
 #> [1] 900 200
 fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 #> SigDoTS: 900 spots, 200 genes; 5 candidate domains; testing from the top of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (115 simulated datasets) [14 s]
+#>   test at node 9 (900 spots, 5 candidate domains): split (115 simulated datasets) [15 s]
 #>   test at node 8 (600 spots, 4 candidate domains): split (117 simulated datasets) [8 s]
 #>   test at node 6 (300 spots, 2 candidate domains): no split (20 simulated datasets) [1 s]
 #>   test at node 7 (300 spots, 2 candidate domains): no split (20 simulated datasets) [1 s]
@@ -181,9 +181,10 @@ data](https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html).
   the demo above, line by line.
 - [Real data
   application](https://yan-lab-msu.github.io/SigDoTS/articles/dlpfc.html):
-  a public Visium section of human brain cortex with manually labelled
-  layers, from download to the domains, and one layer analysed on its
-  own.
+  the paper’s two analyses of a public Visium section of human brain
+  cortex with manually labelled layers, from download to the domains:
+  the interior of Layer 3 (one domain) and Layer 6 (its superficial and
+  deep parts).
 - [Using SigDoTS on your own
   data](https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html):
   the five input forms (Seurat, SpatialExperiment, Scanpy file, counts,
