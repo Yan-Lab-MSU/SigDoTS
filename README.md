@@ -49,7 +49,7 @@ are asked for. SigDoTS tests which of these domains the data support:
 ## Installation
 
 SigDoTS needs R 4.3.0 or later. It depends on the CRAN packages GpGp,
-fields, igraph, Matrix, RANN and ggplot2, which are installed
+igraph, irlba, Matrix, RANN and ggplot2, which are installed
 automatically when SigDoTS is installed from GitHub.
 
 ``` r
@@ -62,7 +62,7 @@ installed automatically):
 
 ``` r
 install.packages(c("GpGp", "igraph", "irlba", "RANN", "ggplot2"))
-install.packages("path/to/SigDoTS_0.2.5.2.tar.gz", repos = NULL, type = "source")
+install.packages("path/to/SigDoTS_0.3.0.tar.gz", repos = NULL, type = "source")
 ```
 
 On a new computer, installing the dependencies takes a few minutes;
