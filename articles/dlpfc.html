@@ -107,8 +107,15 @@ loaded from a saved file. From the public data, this code computes
 exactly the expression matrices and coordinates of the paper’s analyses,
 and BANKSY gives the same candidate domains, so the retained domains are
 those of the paper. The p-values can differ slightly from the published
-ones, which were computed with the research code rather than the package
-(see <code>NEWS</code>); the decisions are the same.</p>
+ones, because the two stop drawing null replicates at different points:
+the paper’s runs drew them in batches of 40, one per core, and checked
+whether the decision was settled only after each batch, whereas the
+package checks after every replicate, in the same order on any number of
+cores. At the root of the Layer 6 test, for example, the paper drew 120
+null replicates (p = 1/121 = 0.008) and the package stops at 115 (p =
+1/116 = 0.0086); for the Layer 3 interior the paper reports 0.976, 0.976
+and 1.000 (from 40 replicates) and the package 1.000, 0.952 and 1.000
+(from 20). The decisions are the same.</p>
 <p>As in the paper, the candidate domains come from BANKSY, a spatial
 domain-detection method that combines each spot’s expression with
 information from neighboring spots, so that its candidate domains are

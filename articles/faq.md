@@ -296,6 +296,7 @@ and nothing extra is needed.
 
 ### Where do I report a problem?
 
-Once the repository is public, open an issue on GitHub with the output
-of [`sessionInfo()`](https://rdrr.io/r/utils/sessionInfo.html), the
-exact call, and the full message. Until then, write to the maintainer.
+Open an issue on GitHub,
+<https://github.com/Yan-Lab-MSU/SigDoTS/issues>, with the output of
+[`sessionInfo()`](https://rdrr.io/r/utils/sessionInfo.html), the exact
+call, and the full message.
