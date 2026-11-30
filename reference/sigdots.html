@@ -529,10 +529,10 @@ method with figures.</p></div>
 <span class="r-in"><span><span class="co"># k-means candidate domains need no other package; about 25 seconds on one core</span></span></span>
 <span class="r-in"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu">sigdots</span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span>, <span class="va">sigdots_example</span><span class="op">$</span><span class="va">coords</span>, K0 <span class="op">=</span> <span class="fl">5</span>, cluster_method <span class="op">=</span> <span class="st">"kmeans"</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [29 s]</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [18 s]</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [19 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [12 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]</span>
 <span class="r-in"><span><span class="va">fit</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> SigDoTS: 900 spots, 200 genes</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Retained domains: 3   (spots per domain: 300, 300, 300)</span>
@@ -574,7 +574,7 @@ method with figures.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  test spots    CI null_used      p threshold decision</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [9]   900 0.725       115 0.0086    0.0500    split</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [8]   600 0.914       117 0.0085    0.0333    split</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   [6]   300 0.959        20 0.4762    0.0166 no split</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [6]   300 0.959        20 0.4286    0.0166 no split</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   [7]   300 0.959        20 0.4286    0.0166 no split</span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span>domain <span class="op">=</span> <span class="fu"><a href="domains.html">domains</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">$</span><span class="va">domain</span>, true_region <span class="op">=</span> <span class="va">sigdots_example</span><span class="op">$</span><span class="va">region</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>       true_region</span>
@@ -592,15 +592,15 @@ method with figures.</p></div>
 <span class="r-in"><span>                B_min <span class="op">=</span> <span class="fl">10</span>, B_max <span class="op">=</span> <span class="fl">50</span>, n_cores <span class="op">=</span> <span class="fl">2</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 9 (900 spots, 5 candidate domains): split (49 null replicates) [43 s]</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 8 (600 spots, 4 candidate domains): split (50 null replicates) [39 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 8 (600 spots, 4 candidate domains): split (50 null replicates) [33 s]</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [5 s]</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [6 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [4 s]</span>
 <span class="r-in"><span></span></span>
 <span class="r-in"><span><span class="co"># the normal-adaptive approximation of the p-value</span></span></span>
 <span class="r-in"><span><span class="va">fit3</span> <span class="op">&lt;-</span> <span class="fu">sigdots</span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span>, <span class="va">sigdots_example</span><span class="op">$</span><span class="va">coords</span>, K0 <span class="op">=</span> <span class="fl">5</span>, cluster_method <span class="op">=</span> <span class="st">"kmeans"</span>,</span></span>
 <span class="r-in"><span>                pvalue_method <span class="op">=</span> <span class="st">"normal_adaptive"</span><span class="op">)</span></span></span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree</span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 9 (900 spots, 5 candidate domains): split (10 null replicates) [3 s]</span>
+<span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 9 (900 spots, 5 candidate domains): split (10 null replicates) [2 s]</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 8 (600 spots, 4 candidate domains): split (10 null replicates) [2 s]</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [1 s]</span>
 <span class="r-msg co"><span class="r-pr">#&gt;</span>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [1 s]</span>
@@ -627,10 +627,10 @@ method with figures.</p></div>
 <span class="r-out co"><span class="r-pr">#&gt;</span> </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Tests, from the root:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>  test spots    CI null_used        p threshold decision</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   [9]   900 0.725        10 3.4e-294    0.0500    split</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   [8]   600 0.914        10  0.0e+00    0.0333    split</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   [6]   300 0.959        10   0.4591    0.0166 no split</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   [7]   300 0.959        10   0.5436    0.0166 no split</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [9]   900 0.725        10 4.3e-260    0.0500    split</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [8]   600 0.914        10 8.3e-318    0.0333    split</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [6]   300 0.959        10   0.4596    0.0166 no split</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   [7]   300 0.959        10   0.6020    0.0166 no split</span>
 <span class="r-in"><span><span class="co"># }</span></span></span>
 </code></pre></div>
     </div>
