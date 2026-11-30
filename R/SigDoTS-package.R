@@ -1,3 +1,5 @@
+# fields is imported because GpGp's search for the Vecchia neighbors (find_ordered_nn()) calls
+# fields::rdist(), while GpGp only suggests fields.
 #' SigDoTS: statistical significance testing for domain detection in spatial transcriptomics
 #'
 #' Domain-detection methods divide a tissue section into spatial domains, but the number of
@@ -31,4 +33,5 @@
 #' @keywords internal
 #' @importFrom stats dist median prcomp rnorm setNames
 #' @importFrom Matrix sparseMatrix
+#' @importFrom fields rdist
 "_PACKAGE"

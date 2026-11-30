@@ -22,6 +22,7 @@ LazyData: true
 Depends:
     R (>= 4.3.0)
 Imports:
+    fields,
     ggplot2,
     GpGp,
     grDevices,

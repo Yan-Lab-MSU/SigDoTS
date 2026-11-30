@@ -57,8 +57,8 @@ parameters. SigDoTS tests which of these candidate domains to retain and which t
 
 ## Installation
 
-SigDoTS needs R 4.3.0 or later. It depends on the CRAN packages GpGp, igraph, irlba, Matrix,
-RANN and ggplot2, which are installed automatically when SigDoTS is installed from GitHub.
+SigDoTS needs R 4.3.0 or later. It depends on the CRAN packages GpGp, fields, igraph, irlba,
+Matrix, RANN and ggplot2, which are installed automatically when SigDoTS is installed from GitHub.
 
 ```r
 # install.packages("remotes")
