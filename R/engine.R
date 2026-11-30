@@ -925,7 +925,7 @@ node_pvalue_multicluster <- function(
   attempt_cap_reached <- is.na(early_stop_reason) && length(CI_null) < B_max_int
   if (attempt_cap_reached && verbose) {
     message(sprintf(
-      "    [Node %d] limit of %d draws reached with %d valid and %d invalid simulated datasets (target %d).",
+      "    [Node %d] limit of %d draws reached with %d valid and %d invalid null replicates (target %d).",
       node_id, attempt_cap, length(CI_null), failures, B_max_int))
   }
 
@@ -1105,12 +1105,15 @@ traverse_tree_topdown <- function(
     tested_map[[as.character(node_id)]] <<- res
     if (progress && !verbose) {
       outcome <- if (isTRUE(res$tested)) {
-        sprintf("%s (%d simulated datasets)", if (isTRUE(res$significant)) "split" else "no split",
-                as.integer(res$b_valid))
+        sprintf("%s (%d null replicate%s)", if (isTRUE(res$significant)) "split" else "no split",
+                as.integer(res$b_valid), if (identical(as.integer(res$b_valid), 1L)) "" else "s")
       } else if (identical(res$reason_skipped, "all_null_replicates_failed")) {
-        sprintf("NOT TESTED: none of %d simulated datasets gave a testable split; kept whole",
+        sprintf("NOT TESTED: none of %d null replicates gave a testable split; reported as a retained domain",
                 as.integer(res$n_attempted_reps))
-      } else sprintf("not tested (%s)", res$reason_skipped %||% "unknown")
+      } else {
+        rs <- res$reason_skipped %||% "unknown"
+        if (rs %in% names(.skip_reason_text)) .skip_reason_text[[rs]] else sprintf("not tested (%s)", rs)
+      }
       message(sprintf("  test at node %d (%d spots, %d candidate domains): %s [%.0f s]",
                       node_id, n_v, as.integer(Kv_display), outcome, node_elapsed))
     }
@@ -1356,7 +1359,7 @@ spa_sigtest_multicluster <- function(
   if (verbose) {
     message(sprintf(
       paste0(
-        "[spaSigClust-HC] n=%d, p=%d, K0=%d, baseline B in [%d, %d], node-specific cap=%d, ",
+        "[SigDoTS] n=%d, p=%d, K0=%d, baseline B in [%d, %d], node-specific cap=%d, ",
         "cluster=%s, n_cores=%d"
       ),
       n, ncol(X), as.integer(K0), B_min, B_max, bootstrap_B_max_cap,
@@ -1380,18 +1383,18 @@ spa_sigtest_multicluster <- function(
 
   if (verbose) {
     message(sprintf(
-      "[spaSigClust-HC] Observed tree built: %d nodes, %d leaves",
+      "[SigDoTS] Observed tree built: %d nodes, %d leaves",
       nrow(obs_tree$node_table), obs_tree$n_leaves
     ))
     if (!isTRUE(obs_tree$component_filter_used_for_tree)) {
       message(sprintf(
-        "[spaSigClust-HC] Observed adjacency: %s",
+        "[SigDoTS] Observed adjacency: %s",
         obs_tree$component_filter_message
       ))
     }
   }
   if (progress && !verbose) {
-    message(sprintf("SigDoTS: %d spots, %d genes; %d candidate domains; testing from the top of the tree",
+    message(sprintf("SigDoTS: %d spots, %d genes; %d initial candidate domains; testing from the root of the tree",
                     n, ncol(X), as.integer(K0)))
   }
 

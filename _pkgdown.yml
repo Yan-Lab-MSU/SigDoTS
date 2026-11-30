@@ -12,11 +12,12 @@ figures:
   bg: white
 
 home:
-  title: "SigDoTS: significance testing for spatial domains"
+  title: "SigDoTS: statistical significance testing for domain detection in spatial transcriptomics"
   description: >
-    Tests whether the spatial domains found in a spatial transcriptomics sample are
-    supported by the data, with a single-domain null model that keeps the spatial
-    correlation of the noise and the gene-gene covariance.
+    Tests which candidate domains of a spatial domain-detection method to retain and
+    which to merge, using hierarchical testing against a single-domain null model that
+    accounts for gene–gene covariance and spatial dependence, with family-wise error
+    control.
   sidebar: FALSE   # no right-hand column: the text spans the page (pkgdown/extra.css)
 
 # The navbar has no search box, no version and no right-hand items; the footer is empty. The home
@@ -36,7 +37,7 @@ navbar:
       menu:
       - text: Getting started (simulated data)
         href: articles/SigDoTS.html
-      - text: Real data application (human cortex, Visium)
+      - text: Real data application (human DLPFC, Visium)
         href: articles/dlpfc.html
       - text: Using SigDoTS on your own data
         href: articles/own-data.html
@@ -71,14 +72,14 @@ reference:
   - sigdots_control
 - title: Prepare the input
   desc: >
-    `sigdots()` takes a normalised expression matrix with coordinates, a Seurat object or a
+    `sigdots()` takes a normalized expression matrix with coordinates, a Seurat object or a
     SpatialExperiment object directly. From raw counts, `sigdots_prepare()` makes the matrix.
   contents:
   - sigdots_prepare
 - title: Read the result
   desc: >
-    What `print()` and `summary()` show and how to read the split tree and the tests table;
-    the domain of every spot as a table or written back into your object; the plots.
+    What `print()` and `summary()` show and how to read the testing tree and the tests table;
+    the retained domain of every spot as a table or written back into your object; the plots.
   contents:
   - summary.sigdots
   - domains

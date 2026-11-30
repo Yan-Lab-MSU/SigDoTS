@@ -16,6 +16,7 @@ This page covers what to prepare and which options to consider when you run SigD
 real dataset. Section 1 runs on small objects built from the example data; the rest is shown
 without running, because it needs your data. A complete run on a public Visium section
 (human dorsolateral prefrontal cortex, 151673) is the [real data application](dlpfc.html).
+On this page, "spot" stands for any spatial unit: a Visium spot, a cell or a bin.
 
 ## 1. Input data: what `sigdots()` accepts
 
@@ -23,15 +24,15 @@ without running, because it needs your data. A complete run on a public Visium s
 
 | You have | Call | Where the pieces come from |
 |---|---|---|
-| a **Seurat** object (Visium, Xenium, Slide-seq, ... loaded with `Load10X_Spatial()` or similar) | `sigdots(obj, K0 = 10)` | the normalised `"data"` layer of the default assay; the variable genes from `FindVariableFeatures()`; the positions from the object's image or FOV |
+| a **Seurat** object (Visium, Xenium, Slide-seq, ... loaded with `Load10X_Spatial()` or similar) | `sigdots(obj, K0 = 10)` | the normalized `"data"` layer of the default assay; the variable genes from `FindVariableFeatures()`; the positions from the object's image or FOV |
 | a **SpatialExperiment** object (Bioconductor: `read10xVisium()`, spatialLIBD, STexampleData, ...) | `sigdots(spe, K0 = 10, genes = hvg)` | the `"logcounts"` assay; the genes you name (all genes if there are at most 5,000); `spatialCoords(spe)` |
 | a **SingleCellExperiment** without positions, or an AnnData file read with `zellkonverter::readH5AD()` | `sigdots(sce, coords = xy, K0 = 10)` | the `"logcounts"` assay; `coords` given by you |
-| a **counts matrix** (genes x spots) and a coordinate table | `sigdots(sigdots_prepare(counts), xy, K0 = 10)` | `sigdots_prepare()` log-normalises and keeps the 2,000 most variable genes |
-| an **expression matrix** you normalised yourself | `sigdots(x, xy, K0 = 10)` | `x`: one row per spot, one column per gene; `xy`: one row per spot, two columns, same order |
+| a **counts matrix** (genes x spots) and a coordinate table | `sigdots(sigdots_prepare(counts), xy, K0 = 10)` | `sigdots_prepare()` log-normalizes and keeps the 2,000 most variable genes |
+| an **expression matrix** you normalized yourself | `sigdots(x, xy, K0 = 10)` | `x`: one row per spot, one column per gene; `xy`: one row per spot, two columns, same order |
 
 Whatever the form, two things end up inside: an expression matrix with one row per spot and
-one column per gene, normalised and log-transformed, and the spots' positions (any unit;
-SigDoTS measures distances in units of the typical distance between neighbouring spots).
+one column per gene, normalized and log-transformed, and the spots' positions (any unit;
+SigDoTS measures distances in units of the typical distance between neighboring spots).
 `candidate_labels` can be the name of a metadata column of the object (for example a BANKSY or
 Seurat clustering) instead of a vector.
 
@@ -92,8 +93,8 @@ table(colData(spe)$sigdots_domain, sigdots_example$region)
 
 Package start-up messages are not shown on this page. With Bioconductor 3.23 (scuttle 1.22,
 scran 1.40), `logNormCounts()`, `modelGeneVar()` and `getTopHVGs()` print warnings that they,
-or functions they use, are deprecated in favour of the newer package scrapper; they still work,
-and any other normalisation and gene selection works as well.
+or functions they use, are deprecated in favor of the newer package scrapper; they still work,
+and any other normalization and gene selection works as well.
 
 For Visium data `spatialCoords(spe)` holds pixel positions (`pxl_col_in_fullres`,
 `pxl_row_in_fullres`); any unit works. A `SingleCellExperiment` without positions, for
@@ -112,23 +113,24 @@ fit
 
 ### Notes on the genes
 
-Any normalisation and gene selection can be used; the examples take the most variable genes
-because that is what the paper did. The genes enter two places: the principal components
-used for the candidate domains and the tree, and the split statistic, which uses **all** the
+Any normalization and gene selection can be used; the examples take highly variable genes,
+as the paper's DLPFC, ovarian Visium HD and COAD Xenium analyses did (its liver and ovarian
+Visium analyses used spatially smooth principal components instead). The genes enter two places: the principal components
+used for the candidate domains and the tree, and the cluster index, which uses **all** the
 genes given. Genes with larger variance weigh more in both; scale the columns first if you
-want every gene to count equally. Give at least a few hundred genes; the simulated data need
-a gene covariance to be estimated.
+want every gene to count equally. Give at least a few hundred genes; the null replicates need
+a gene–gene covariance to be estimated.
 
 If an expression matrix has one row per gene, SigDoTS stops and tells you to use `t(x)`.
 
-## 2. The candidate domains
+## 2. The initial candidate domains
 
-SigDoTS starts from an over-segmentation and decides which of its candidate domains to merge.
-It assumes that **each candidate domain lies inside one true domain**; it can merge candidate
-domains, but it cannot split one.
+SigDoTS starts from an oversegmentation and tests which of its candidate domains to retain and
+which to merge. It assumes that **each candidate domain lies inside one true domain**; it can
+merge candidate domains, but it cannot split one.
 
-**With the built-in clustering** give `K0`, the number of candidate domains, larger than the
-number of domains you expect (twice as many is a reasonable start):
+**With the built-in domain detection** give `K0`, the number of initial candidate domains,
+larger than the number of domains you expect (twice as many is a reasonable start):
 
 ```r
 fit <- sigdots(x, coords, K0 = 10)                                   # BANKSY (default; needs Banksy)
@@ -147,44 +149,44 @@ tuned):
 fit <- sigdots(x, coords, candidate_labels = my_labels, cluster_method = "kmeans")
 ```
 
-The tree is built from your labels. The simulated datasets, however, are still grouped
-with `cluster_method`, because SigDoTS must apply a clustering procedure to them. The test
+The tree is built from your labels. The null replicates, however, are still divided
+with `cluster_method`, because SigDoTS must rerun a domain-detection method on them. The test
 is therefore calibrated for labels made the way `cluster_method` makes them; when your
 labels come from a very different method, keep this in mind when you read the p-values.
 
-**Size of the parts.** A part with fewer than 20 spots, or whose split would leave fewer than
-10 spots on a side, is not tested and is reported as a domain. With many small candidate
-domains, the lower parts of the tree are small and have small levels, so their tests need
-many simulated datasets. A smaller `K0` avoids this.
+**Minimum node and child sizes.** A node with fewer than 20 spots, or whose split would leave
+fewer than 10 spots in a child region, is not tested and is retained as a domain. With many
+small candidate domains, the lower nodes of the tree are small and have small thresholds, so
+their tests need many null replicates. A smaller `K0` avoids this.
 
 **A region of interest.** SigDoTS can be run on any subset of spots, for example one
 anatomical layer, to ask whether that layer has substructure. Subset `x` and `coords` to
 the spots of the region and run as usual.
 
-## 3. Exact or approximate spatial computation
+## 3. Full-matrix computation or Vecchia approximation
 
-The simulated datasets need a factor of the spots' spatial correlation matrix, an n x n matrix
-for a part of the tree with n spots.
+Drawing null replicates needs a factor of the spots' spatial covariance matrix, an n x n matrix
+for a node of the tree with n spots.
 
-* `spatial_method = "auto"` (default): the full matrix when a test's estimated peak memory is
-  at most `sigdots_control(max_exact_memory_gib = 16)`, which holds up to about 19,800 spots
-  in the part being tested, and the Vecchia approximation above. Raise the limit if your
-  machine has more memory.
-* `spatial_method = "exact"`: always the full matrix. Memory grows with n^2 and time faster
-  still; SigDoTS stops at a test whose estimated memory exceeds the limit.
+* `spatial_method = "auto"` (default): the full-matrix computation when a test's estimated peak
+  memory is at most `sigdots_control(max_exact_memory_gib = 16)`, which holds up to about
+  19,800 spots in the node being tested, and the Vecchia approximation above. Raise the limit
+  if your machine has more memory.
+* `spatial_method = "exact"`: always the full-matrix computation. Memory grows with n^2 and
+  time faster still; SigDoTS stops at a test whose estimated memory exceeds the limit.
 * `spatial_method = "vecchia"`: always the Vecchia approximation with `vecchia_neighbors = 60`
-  neighbours. Memory and time grow roughly linearly with n.
+  neighbors. Memory and time grow roughly linearly with n.
 
 ## 4. Large datasets: run time, cores and memory
 
-Almost all of the time goes into the simulated datasets, each of which is clustered as the
-data were. A test uses up to `B_max = 120` of them, or more where its level requires it, and
-stops early when its decision cannot change.
+Almost all of the time goes into the null replicates, on each of which the domain-detection
+method is rerun as on the data. A test uses up to `B_max = 120` of them, or more where its
+threshold requires it, and stops early when its decision cannot change.
 
 Measured with BANKSY candidate domains (`K0 = 15`) on one core, by the number of spots or
-cells in the part being tested:
+cells in the node being tested:
 
-| Spots or cells in the part | Time per simulated dataset | Peak memory of one process |
+| Spots or cells in the node | Time per null replicate | Peak memory of one process |
 |---:|---:|---:|
 | 1,189 | 1.3 s | at most 2.6 GiB |
 | 3,784 | 5.5 s | at most 3.3 GiB |
@@ -193,39 +195,40 @@ cells in the part being tested:
 | 365,416 (a whole Xenium section, Vecchia approximation) | 10.1 min | 92 GiB |
 
 Up to 25,343 spots, the memory figures are upper bounds: the process that measured them also
-ran the paper's earlier code on the same part.
+ran the paper's earlier code on the same node.
 
-* `n_cores` runs the simulated datasets of a test in parallel (Linux and macOS; on Windows
+* `n_cores` runs the null replicates of a test in parallel (Linux and macOS; on Windows
   SigDoTS uses one core). The result is the same for any number of cores.
 * Every core holds its own copy of the data, so choose `n_cores` by the memory available. A
   whole Xenium section needs about 92 GiB per core: the paper's analysis of one, with 8 cores,
   used 673 GiB in all and took 33 hours.
-* More cores help less than in proportion. On the 25,343-cell part, 4 cores were 2.9 times as
+* More cores help less than in proportion. On the 25,343-cell node, 4 cores were 2.9 times as
   fast as one, 8 cores 4.4 times, 16 cores 6.1 times and 32 cores 6.3 times: 4 to 8 cores give
   most of the gain.
-* `pvalue_method = "normal_adaptive"` uses 10 simulated datasets per test, or 50 when the
-  result is near the level, whatever the level. Use it when a large tree has many lower tests:
-  their small levels would otherwise need hundreds of simulated datasets each (about 200 for a
-  part with a tenth of the spots). It assumes that the simulated statistics are roughly
-  normal; the Monte Carlo p-value, the default and the one the paper's analyses use, does not.
+* `pvalue_method = "normal_adaptive"` (the normal-adaptive approximation) uses 10 null
+  replicates per test, or 50 when the result is near the threshold, whatever the threshold.
+  Use it when a large tree has many lower tests: their small thresholds would otherwise need
+  hundreds of null replicates each (about 200 for a node with a tenth of the spots). It assumes
+  that the null cluster indices are roughly normal; the Monte Carlo p-value, the default and
+  the one used for the paper's analyses of real data, does not.
 
 ## 5. Options you will rarely change
 
 `sigdots_control()` holds the remaining settings. The most likely to matter:
 
-* `min_node_size = 20`, `min_child_size = 10`: parts or sides smaller than this are not
-  tested.
-* `ell_neighbor = 5`: which nearest spot sets the length scale of the spatial correlation in
-  the single-domain model (the fifth: the correlation reaches the adjacent spots only).
-* `r_cap = 30`: the largest number of strong components kept in the gene covariance.
-* `kmeans_fallback = TRUE`: when BANKSY or BayesSpace fails on a simulated dataset, k-means
+* `min_node_size = 20`, `min_child_size = 10`: the minimum node size and minimum child size;
+  nodes or child regions smaller than this are not tested.
+* `ell_neighbor = 5`: which nearest neighbor sets the length scale of the spatial covariance
+  in the single-domain null model (the fifth: the correlation spans the adjacent spots only).
+* `r_cap = 30`: the largest number of spikes kept in the gene–gene covariance.
+* `kmeans_fallback = TRUE`: when BANKSY or BayesSpace fails on a null replicate, k-means
   takes its place there.
-* `B_cap = 5000`: the largest number of simulated datasets for one test. A test on very
-  few of very many spots has a tiny level and may need more; SigDoTS then warns.
+* `B_cap = 5000`: the largest number of null replicates for one test. A test on very
+  few of very many spots has a tiny threshold and may need more; SigDoTS then warns.
 
 Other arguments of `sigdots()`: `alpha` (0.05), `B_min`, `B_max` (20 and 120), `n_pcs` (30),
-`seed` (1), and `pvalue_method` (`"monte_carlo"`, or `"normal_adaptive"` for a normal
-approximation of the p-value that needs fewer simulated datasets; see `?sigdots`).
+`seed` (1), and `pvalue_method` (`"monte_carlo"`, or `"normal_adaptive"` for the
+normal-adaptive approximation of the p-value, which needs fewer null replicates; see `?sigdots`).
 
 ## 6. Reading the result
 

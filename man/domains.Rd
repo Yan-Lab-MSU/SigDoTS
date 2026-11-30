@@ -2,7 +2,7 @@
 % Please edit documentation in R/result.R
 \name{domains}
 \alias{domains}
-\title{The domain of every spot}
+\title{The retained domain of every spot}
 \usage{
 domains(fit)
 }
@@ -14,10 +14,10 @@ A data frame with one row per spot and three columns:
 \itemize{
 \item \code{spot}: the spot identifier (the row name of the expression matrix, or the row number
 when there are no row names);
-\item \code{domain}: the number of the domain the spot belongs to, 1, 2, ... in the order of the
-split tree from left to right (as printed by \code{print(fit)});
-\item \code{candidate_domain}: the candidate domain the spot was in before the tests (its number, or your
-own label when \code{candidate_labels} was given).
+\item \code{domain}: the number of the retained domain the spot belongs to, 1, 2, ... in the order
+of the testing tree from left to right (as printed by \code{print(fit)});
+\item \code{candidate_domain}: the initial candidate domain the spot was in before the tests (its
+number, or your own label when \code{candidate_labels} was given).
 }
 }
 \description{
@@ -27,8 +27,8 @@ true layers, cell types, a plot). For a Seurat or SpatialExperiment object, \cod
 does this joining for you.
 }
 \details{
-The domains are numbered by their position in the split tree, from left to right
-as \code{print(fit)} draws it, not by size. The spots of domain \code{k} are
+The retained domains are numbered by their position in the testing tree, from left
+to right as \code{print(fit)} draws it, not by size. The spots of domain \code{k} are
 \code{domains(fit)$spot[domains(fit)$domain == k]}.
 }
 \examples{
@@ -41,5 +41,5 @@ table(domain = domains(fit)$domain, true_region = sigdots_example$region)
 }
 }
 \seealso{
-\code{\link[=summary.sigdots]{summary.sigdots()}} for the tests, \code{\link[=plot.sigdots]{plot.sigdots()}} for a map of the domains.
+\code{\link[=summary.sigdots]{summary.sigdots()}} for the tests, \code{\link[=plot.sigdots]{plot.sigdots()}} for a map of the retained domains.
 }

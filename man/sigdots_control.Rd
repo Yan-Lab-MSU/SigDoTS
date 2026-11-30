@@ -22,66 +22,68 @@ sigdots_control(
 }
 \arguments{
 \item{k_nn}{The number of nearest spots each spot is linked to (a whole number, 6 by
-default; on the hexagonal Visium array each spot has 6 nearest neighbours). Two candidate
-domains are neighbours, and can be merged into one part of the tree, when some of their
-spots are linked. The same links are used for every simulated dataset.}
+default; on the hexagonal Visium array each spot has 6 nearest neighbors). Two candidate
+domains are adjacent, and can be merged into one node of the tree, when some of their
+spots are linked. The same links are used for every null replicate.}
 
 \item{n_comp_min}{A number greater than 0 and at most 1 (0.05 by default). When the spots of
-a candidate domain fall into separate pieces on the nearest-neighbour links, pieces with
+a candidate domain fall into separate pieces on the nearest-neighbor links, pieces with
 fewer spots than this share of the candidate domain are ignored when deciding which
-candidate domains are neighbours, so that a few stray spots do not make distant candidate
-domains neighbours. If ignoring them would leave the candidate domains unconnected, all
+candidate domains are adjacent, so that a few stray spots do not make distant candidate
+domains adjacent. If ignoring them would leave the candidate domains unconnected, all
 pieces are used.}
 
-\item{min_node_size}{A whole number (20 by default). A part of the tree with fewer spots is
-not tested and is reported as a domain.}
+\item{min_node_size}{The minimum node size, a whole number (20 by default). A node of the
+tree with fewer spots is not tested and is reported as a retained domain.}
 
-\item{min_child_size}{A whole number (10 by default). A split that would leave fewer spots
-than this on either side is not tested, and the part is reported as a domain. A simulated
-dataset whose top split leaves fewer spots on a side is invalid and is replaced (step 8 of
-"How SigDoTS works" in \code{\link[=sigdots]{sigdots()}}).}
+\item{min_child_size}{The minimum child size, a whole number (10 by default). A candidate
+split that would leave fewer spots than this in either child region is not tested, and the
+node is reported as a retained domain. A null replicate whose root split leaves fewer spots
+in a child region is invalid and is replaced (step 8 of "How SigDoTS works" in
+\code{\link[=sigdots]{sigdots()}}).}
 
-\item{B_cap}{The largest number of valid simulated datasets a single Monte Carlo test may
-use (a whole number, 5000 by default, at least \code{B_max}). A test on m of n spots needs about
-\code{(n - 1) / (alpha * (m - 1))} simulated datasets to keep a split, so a test on a small part
-of a large sample may need more than \code{B_cap}; that part is then reported as a domain without
-a test, and \code{\link[=sigdots]{sigdots()}} warns. Not used by \code{pvalue_method = "normal_adaptive"}.}
+\item{B_cap}{The largest number of valid null replicates a single Monte Carlo test may use
+(a whole number, 5000 by default, at least \code{B_max}). A test on m of n spots needs about
+\code{(n - 1) / (alpha * (m - 1))} null replicates to reject, so a test on a small node of a
+large sample may need more than \code{B_cap}; that node is then reported as a retained domain
+without a test, and \code{\link[=sigdots]{sigdots()}} warns. Not used by \code{pvalue_method = "normal_adaptive"}.}
 
-\item{ell_neighbor}{Which nearest spot sets the length scale of the spatial correlation in
-the single-domain model (a whole number, 5 by default): the length scale of a test is the
-median distance from a spot of the part being tested to its \code{ell_neighbor}-th nearest spot
-of the part. With 5, the correlation reaches the adjacent spots only. A larger value lets
-the single-domain model explain smooth variation over a longer range, so fewer splits are
-kept.}
+\item{ell_neighbor}{Which nearest neighbor sets the length scale of the spatial covariance in
+the single-domain null model (a whole number, 5 by default): the length scale of a test is
+the median distance from a spot of the node being tested to its \code{ell_neighbor}-th nearest
+neighbor in the node. With 5, the correlation spans the adjacent spots only. A larger value
+lets the single-domain null model explain smooth variation over a longer range, so fewer
+tests reject.}
 
-\item{r_cap}{The largest number of strong components kept in the correlation between genes
-of the simulated data (a whole number, 30 by default). The number actually kept is
-determined from the data at every test.}
+\item{r_cap}{The largest number of spikes in the spiked covariance model of the gene–gene
+covariance (a whole number, 30 by default; the upper bound r_max of the paper). The number
+actually used is determined from the data at every test.}
 
-\item{ridge, nugget}{Small non-negative numbers added to the diagonals of the gene
+\item{ridge, nugget}{Small non-negative numbers added to the diagonals of the gene–gene
 covariance and of the spatial covariance matrices, for numerical stability (both 1e-6 by
 default).}
 
 \item{max_exact_memory_gib}{The largest memory, in GiB (1 GiB = 2^30 bytes), a test may need
-for the full spatial covariance matrix (a positive number, 16 by default; reached at about
-19,800 spots in the part being tested). With \code{spatial_method = "auto"}, a test estimated to
-need more uses the Vecchia approximation; with \code{"exact"}, the run stops and names the
-options.}
+for the full-matrix computation of the spatial covariance (a positive number, 16 by
+default; reached at about 19,800 spots in the node being tested). With
+\code{spatial_method = "auto"}, a test estimated to need more uses the Vecchia approximation;
+with \code{"exact"}, the run stops and names the options.}
 
 \item{kmeans_fallback}{\code{TRUE} (the default) or \code{FALSE}. For \code{cluster_method = "banksy"} or
-\code{"bayesspace"}: when the method fails on a simulated dataset, k-means on the first \code{n_pcs}
-principal components takes its place for that dataset (\code{summary()} reports how often).
-With \code{FALSE}, such a simulated dataset is invalid and is replaced. A failure on the
-observed data always stops the run.}
+\code{"bayesspace"}: when the method fails on a null replicate, k-means on the first \code{n_pcs}
+principal components takes its place for that replicate (\code{summary()} reports how often).
+With \code{FALSE}, such a null replicate is invalid and is replaced. A failure on the observed
+data always stops the run.}
 
-\item{candidate_seed}{The random seed used to make the candidate domains (k-means, BANKSY or
-BayesSpace), one number. \code{NULL} (the default) uses the \code{seed} of \code{\link[=sigdots]{sigdots()}}. Setting it
-separately keeps the candidate domains fixed while \code{seed} changes the simulated datasets.}
+\item{candidate_seed}{The random seed used to make the initial candidate domains (k-means,
+BANKSY or BayesSpace), one number. \code{NULL} (the default) uses the \code{seed} of \code{\link[=sigdots]{sigdots()}}.
+Setting it separately keeps the candidate domains fixed while \code{seed} changes the null
+replicates.}
 
 \item{normal_band}{For \code{pvalue_method = "normal_adaptive"}: a number larger than 1 (10 by
-default). A test whose first p-value lies between its level divided by \code{normal_band} and its
-level multiplied by \code{normal_band} simulates more datasets, up to \code{normal_n_refine}, before
-deciding.}
+default). A test whose first p-value lies between its threshold divided by \code{normal_band}
+and its threshold multiplied by \code{normal_band} draws more null replicates, up to
+\code{normal_n_refine}, before deciding.}
 }
 \value{
 A list of class \code{"sigdots_control"} holding the settings, for the \code{control} argument
@@ -97,8 +99,8 @@ named keep their defaults.
 \details{
 Most analyses need none of these changed. The ones you may need: \code{min_child_size},
 \code{k_nn} and \code{n_comp_min}, to follow the settings of a published analysis; \code{B_cap}, when
-\code{\link[=sigdots]{sigdots()}} warns about it; \code{max_exact_memory_gib}, to use the full matrix on a large
-sample; \code{candidate_seed}, to reproduce the candidate domains of an earlier run.
+\code{\link[=sigdots]{sigdots()}} warns about it; \code{max_exact_memory_gib}, to use the full-matrix computation on a
+large sample; \code{candidate_seed}, to reproduce the candidate domains of an earlier run.
 }
 \examples{
 sigdots_control()

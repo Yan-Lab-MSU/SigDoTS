@@ -32,7 +32,7 @@ table(sigdots_example$region)
 ```
 
 SigDoTS needs two things: the expression matrix `x` (one row per spot, one column per gene,
-already normalised) and the coordinates `coords` (one row per spot, two columns, in the same
+already normalized) and the coordinates `coords` (one row per spot, two columns, in the same
 order). The true regions are not used; we keep them to compare with the result.
 
 If your data are in a Seurat or SpatialExperiment object, pass the object itself instead of the
@@ -40,12 +40,13 @@ two matrices; see `vignette("own-data")`.
 
 ## Running SigDoTS
 
-The main choice to make is the number of candidate domains, `K0`. SigDoTS first divides the
-spots into `K0` candidate domains. `K0` should be larger than the number of domains you expect,
-so that each candidate domain lies inside one true domain; SigDoTS then decides which candidate
-domains to merge. Here we use `K0 = 5` for three true domains.
+The main choice to make is the number of initial candidate domains, `K0`. SigDoTS first divides
+the spots into `K0` initial candidate domains with a domain-detection method. `K0` should be
+larger than the number of domains you expect, so that each candidate domain lies inside one true
+domain; SigDoTS then tests which candidate domains to retain and which to merge. Here we use
+`K0 = 5` for three true domains.
 
-The candidate domains are made by BANKSY by default, which needs the Bioconductor package
+The candidate domains are detected by BANKSY by default, which needs the Bioconductor package
 Banksy. For this simulated example we use k-means on the first 30 principal components
 (`cluster_method = "kmeans"`), which needs no other package.
 
@@ -53,11 +54,11 @@ Banksy. For this simulated example we use k-means on the first 30 principal comp
 fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 ```
 
-While it runs, SigDoTS prints one line per test: where in the tree the test is, how many
-spots and candidate domains that part has, the decision, the number of simulated datasets it
+While it runs, SigDoTS prints one line per test: which node of the tree is tested, how many
+spots and candidate domains that node has, the decision, the number of null replicates it
 used and the time it took. `verbose = FALSE` silences these lines.
 
-## The split tree
+## The testing tree
 
 ```{r print}
 fit
@@ -65,14 +66,16 @@ fit
 
 How to read the tree:
 
-* Each line starting with a number in brackets is a part of the tree (a *node*), with its
-  number of spots and the candidate domains it contains.
-* `split` or `no split` is the decision of the test at that node. SigDoTS tests from the
-  top: the whole sample first; the two sides of a split are tested in turn.
-* `=> DOMAIN k` marks a part that was not split further: it is the k-th final domain.
+* Each line starting with a number in brackets is a *node* of the tree, with its number of
+  spots and the candidate domains it contains.
+* `split` or `no split` is the decision of the test at that node: `split` means the test
+  rejected the single-domain null and the two child regions are retained; `no split` means it
+  failed to reject and the candidate domains below are merged. SigDoTS tests from the root
+  downward: the whole sample first; the two child nodes of a retained split are tested in turn.
+* `=> DOMAIN k` marks a node that was not split further: it is the k-th retained domain.
   Inside a domain, only the candidate domains and their sizes are listed.
-* A single candidate domain (here candidate domain 4, `[4]`) is never tested; when its parent is split,
-  it becomes a domain by itself.
+* A single candidate domain (a leaf; here candidate domain 5, `[5]`) is never tested; when the
+  split of its parent is retained, it becomes a retained domain by itself.
 
 ## The tests
 
@@ -80,17 +83,18 @@ How to read the tree:
 summary(fit)
 ```
 
-The table has one row per test: `statistic` is the split statistic of the data (between 0
-and 1; smaller means a clearer split), `null_used` the number of simulated single-domain
-datasets the test used, `p` the p-value, `level` the significance level of this test, and
-`decision` the outcome. A split is made when `p <= level`. The level of a test on m of the
-n spots is `alpha * (m - 1) / (n - 1)` (here `alpha = 0.05` and n = 900), which keeps the
-probability of any false split in the whole tree at most `alpha`. Every column is explained
-in `?summary.sigdots`.
+The table has one row per test: `CI` is the cluster index of the observed split (between 0
+and 1; smaller values indicate greater separation), `null_used` the number of null replicates
+the test used, `p` the p-value, `threshold` the node-specific threshold of this test, and
+`decision` the outcome. The split is retained when `p <= threshold`. The threshold of a test on
+m of the n spots is `alpha * (m - 1) / (n - 1)` (here `alpha = 0.05` and n = 900); this
+hierarchical adjustment controls the family-wise error rate, the probability of rejecting at
+least one true single-domain null in the whole tree, at `alpha` when the p-values are valid.
+Every column is explained in `?summary.sigdots`.
 
-By default each test simulates at least 20 and at most 120 datasets (`B_min`, `B_max`), more
-where the p-value could not otherwise reach the test's level, and stops as soon as the decision
-cannot change: a split that is clearly not significant stops after 20.
+By default each test draws at least 20 and at most 120 null replicates (`B_min`, `B_max`), more
+where the p-value could not otherwise reach the test's threshold, and stops as soon as the
+decision cannot change: a test that clearly fails to reject stops after 20.
 
 The table is also returned as a data frame:
 
@@ -105,7 +109,7 @@ head(domains(fit))
 table(domain = domains(fit)$domain, true_region = sigdots_example$region)
 ```
 
-The three domains are the three true regions. `domains(fit)` has one row per spot in the
+The three retained domains are the three true regions. `domains(fit)` has one row per spot in the
 order of the data, so it can be joined to any other per-spot information. If the data came
 from a Seurat or SpatialExperiment object, `add_domains(object, fit)` writes the domain of
 every spot into the object.
@@ -114,20 +118,20 @@ every spot into the object.
 
 `plot()` draws three kinds of plots, all ggplot2 objects that you can modify as usual.
 
-The final domains, with the domain numbers and the boundaries between domains:
+The retained domains, with the domain numbers and the boundaries between domains:
 
 ```{r plot-domains, fig.width = 5.5, fig.height = 5}
 plot(fit)
 ```
 
-The candidate domains, with the boundaries of the final domains, showing which candidate domains
-were merged:
+The initial candidate domains, with the boundaries of the retained domains, showing which
+candidate domains were merged:
 
 ```{r plot-candidates, fig.width = 5.5, fig.height = 5}
 plot(fit, type = "candidates")
 ```
 
-The split tree, with each test's decision, p-value and level:
+The testing tree, with each test's decision, p-value and threshold:
 
 ```{r plot-tree, fig.width = 8, fig.height = 4.5, out.width = "95%"}
 plot(fit, type = "tree")
@@ -138,12 +142,13 @@ plot(fit, type = "tree")
 The same data, arguments and `seed` (default 1) give the same result, whatever the number
 of cores (`n_cores`). SigDoTS does not change the random-number state of your session.
 
-## Simulated datasets that cannot be used
+## Invalid null replicates
 
-Every simulated dataset goes through the same clustering and tree building as the data. Some
-give no testable split: their candidate domains cannot all be joined along the links between
-neighbouring spots, or a side of their top split has fewer than `min_child_size` spots. Such a
-simulated dataset is invalid; it is not counted, and the next one is drawn, up to a limit.
+Every null replicate goes through the same domain detection and tree building as the data. Some
+give no testable split: their candidate domains are not spatially connected (they cannot all be
+joined along the links between neighboring spots), or a child region of their root split has
+fewer than `min_child_size` spots. Such a null replicate is invalid; it is discarded, and a
+replacement is drawn, up to a limit.
 `summary()` lists the tests where this happened and why; `vignette("faq")` explains when it
 does.
 

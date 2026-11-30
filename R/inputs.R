@@ -49,7 +49,7 @@
     assay <- assay %||% SeuratObject::DefaultAssay(x)
     if (!assay %in% SeuratObject::Assays(x)) stop_(sprintf("The Seurat object has no assay \"%s\".", assay))
     if (!"data" %in% SeuratObject::Layers(x[[assay]]))
-      stop_(sprintf("Assay \"%s\" has no normalised \"data\" layer. Run Seurat::NormalizeData() first.", assay))
+      stop_(sprintf("Assay \"%s\" has no normalized \"data\" layer. Run Seurat::NormalizeData() first.", assay))
     expr <- SeuratObject::LayerData(x, assay = assay, layer = "data")       # genes x cells
     if (is.null(genes)) {
       genes <- SeuratObject::VariableFeatures(x, assay = assay)
@@ -116,9 +116,9 @@
 #'
 #' `add_domains()` writes the result of [sigdots()] into the per-spot metadata of the object
 #' the data came from, so that the domains can be used like any other per-spot label (plotting,
-#' subsetting, differential expression). Two columns are added: `sigdots_domain`, the domain
-#' number of every spot (`NA` for a spot in a part of the tree that could not be tested), and
-#' `sigdots_candidate_domain`, the candidate domain the spot was in.
+#' subsetting, differential expression). Two columns are added: `sigdots_domain`, the retained
+#' domain of every spot, and `sigdots_candidate_domain`, the initial candidate domain the spot
+#' was in.
 #'
 #' @param object A Seurat object, or a SpatialExperiment, SingleCellExperiment or
 #'   SummarizedExperiment object. Its cells or spots must be exactly those `fit` was computed
@@ -176,7 +176,7 @@ add_domains <- function(object, fit, prefix = "sigdots") {
 #'
 #' `sigdots_prepare()` makes the expression matrix `x` that [sigdots()] takes from a matrix of
 #' raw counts. It is the preparation used in the SigDoTS paper's simulations; any other
-#' normalisation and gene selection (Seurat's, scran's, ...) can be used instead.
+#' normalization and gene selection (Seurat's, scran's, ...) can be used instead.
 #'
 #' @param counts The raw counts: one row per gene and one column per spot, as most tools
 #'   return them, with the gene names as row names and the spot identifiers as column names.
@@ -186,10 +186,10 @@ add_domains <- function(object, fit, prefix = "sigdots") {
 #' @param scale_factor Each spot's counts are scaled to this total before the log transform
 #'   (10,000 by default).
 #' @details Three steps:
-#'   1. Normalisation: the counts of each spot are divided by the spot's total count and
+#'   1. Normalization: the counts of each spot are divided by the spot's total count and
 #'      multiplied by `scale_factor`.
 #'   2. Log transform: log(1 + value), as `Seurat::NormalizeData()` does by default.
-#'   3. Gene selection: the variance of every gene's log-normalised values across the spots is
+#'   3. Gene selection: the variance of every gene's log-normalized values across the spots is
 #'      computed, and the `n_genes` genes with the largest variance are kept, in decreasing order
 #'      of variance.
 #'

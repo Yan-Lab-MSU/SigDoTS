@@ -28,10 +28,10 @@ test_that("a 20 x 20 three-band dataset runs end to end and the accessors agree"
   # without the limit on extra draws being reached, a node is split exactly when p <= level
   expect_false(any(tt$limit_reached))
   expect_identical(st$decision[ok] == "split", st$p_value[ok] <= st$level[ok])
-  expect_output(print(fit), "Number of domains")
+  expect_output(print(fit), "Retained domains")
   out <- capture.output(print(summary(fit)))
   expect_true(any(out == paste("SigDoTS", utils::packageVersion("SigDoTS"))))
-  expect_true(any(grepl("Tests, from the top:", out)))
+  expect_true(any(grepl("Tests, from the root:", out)))
   expect_true(any(grepl("k-means on 30 principal components", out)))
   expect_false(any(grepl("clearer|null_median", out)))
   expect_identical(fit$version, as.character(packageVersion("SigDoTS")))
@@ -109,7 +109,7 @@ test_that("the normal approximation computes its p-values as defined, on any num
   expect_identical(f1$null_statistics[[root]][1:10], fm$null_statistics[[root]][1:10])
   expect_identical(f1$settings$pvalue_method, "normal_adaptive")
   expect_output(print(summary(f1)),
-                "normal approximation \\(10 simulated datasets per test, 50 when p is near the level\\)")
+                "normal-adaptive approximation \\(10 null replicates per test, 50 when p is near the threshold\\)")
   expect_output(print(summary(fm)), "P-values: Monte Carlo")
   expect_error(sigdots(d$x, d$coords, K0 = 5, cluster_method = "kmeans", pvalue_method = "normal_adaptive", normal_n_initial = 1),
                "normal_n_initial")
@@ -154,10 +154,10 @@ test_that("parts too small to test are domains, and every spot has a domain", {
   expect_true(all(nt$node %in% fit2$domain_nodes))
 })
 
-test_that("an invalid simulated dataset is replaced by the next one, on any number of cores", {
+test_that("an invalid null replicate is replaced by the next one, on any number of cores", {
   skip_on_os("windows")
   d <- make_bands(nx = 20, ny = 20)
-  # With min_child_size = 60 some simulated datasets have a top split with a side below 60.
+  # With min_child_size = 60 some null replicates have a root split with a child region below 60.
   ctl <- sigdots_control(min_child_size = 60)
   f1 <- suppressWarnings(sigdots(d$x, d$coords, K0 = 5, cluster_method = "kmeans", B_min = 10, B_max = 10, n_cores = 1,
                                  verbose = FALSE, control = ctl))
@@ -170,9 +170,9 @@ test_that("an invalid simulated dataset is replaced by the next one, on any numb
   expect_length(f1$null_statistics[[node]], t1$null_used[i])
   expect_equal(t1$p_value[i], (1 + t1$clearer[i]) / (1 + t1$null_used[i]))
   expect_identical(t1$null_drawn[i], t1$null_used[i] + t1$null_replaced[i])
-  expect_match(t1$null_invalid_reasons[i], "a side of its top split below min_child_size")
+  expect_match(t1$null_invalid_reasons[i], "a child region of its root split below min_child_size")
   expect_false(anyNA(domains(f1)$domain))
-  expect_output(print(summary(f1)), "Invalid simulated datasets")
+  expect_output(print(summary(f1)), "Invalid null replicates")
   # the same result on 2 cores
   f2 <- suppressWarnings(sigdots(d$x, d$coords, K0 = 5, cluster_method = "kmeans", B_min = 10, B_max = 10, n_cores = 2,
                                  verbose = FALSE, control = ctl))
@@ -180,13 +180,13 @@ test_that("an invalid simulated dataset is replaced by the next one, on any numb
   expect_identical(f1$null_statistics, f2$null_statistics)
 })
 
-test_that("extra draws are limited, and a part with no valid simulated dataset is a domain without a test", {
+test_that("additional draws are limited, and a node with no valid null replicate is a domain without a test", {
   d <- make_bands(nx = 20, ny = 20)
-  # With min_child_size = 120 the test on 260 spots (sides of 120 and 140) is still made, but
-  # simulated datasets do not split that evenly.
+  # With min_child_size = 120 the test on 260 spots (child regions of 120 and 140) is still made,
+  # but null replicates do not split that evenly.
   expect_warning(fit <- sigdots(d$x, d$coords, K0 = 5, cluster_method = "kmeans", B_min = 10, B_max = 10, verbose = FALSE,
                                 control = sigdots_control(min_child_size = 120)),
-                 "No simulated dataset gave a testable split|limit on extra draws")
+                 "No null replicate gave a testable split|limit on additional draws")
   tt <- fit$tests
   k <- which(tt$limit_reached | tt$skip_reason %in% "all_null_replicates_failed")
   expect_gte(length(k), 1L)
@@ -195,11 +195,11 @@ test_that("extra draws are limited, and a part with no valid simulated dataset i
   expect_false(anyNA(domains(fit)$domain))
   none <- which(tt$skip_reason %in% "all_null_replicates_failed")
   if (length(none)) {
-    expect_identical(tt$decision[none], rep("not tested: no valid simulated dataset", length(none)))
+    expect_identical(tt$decision[none], rep("not tested: no valid null replicate", length(none)))
     expect_true(all(tt$node[none] %in% fit$domain_nodes))
-    expect_output(print(fit), "[!] NOT TESTED (no valid simulated dataset)", fixed = TRUE)
+    expect_output(print(fit), "[!] NOT TESTED (no valid null replicate)", fixed = TRUE)
   }
-  expect_output(print(summary(fit)), "Invalid simulated datasets")
+  expect_output(print(summary(fit)), "Invalid null replicates")
   expect_s3_class(plot(fit, type = "tree"), "ggplot")
 })
 

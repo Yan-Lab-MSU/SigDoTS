@@ -4,7 +4,7 @@
 \alias{summary.sigdots}
 \alias{print.sigdots}
 \alias{print.summary.sigdots}
-\title{Print and summarise a SigDoTS result}
+\title{Print and summarize a SigDoTS result}
 \usage{
 \method{print}{sigdots}(x, ...)
 
@@ -25,90 +25,97 @@ above (a data frame with the columns \code{node}, \code{spots}, \code{candidate_
 \code{null_used}, \code{p_value}, \code{level} and \code{decision}). Printing it shows the summary.
 }
 \description{
-\code{print(fit)} (or typing \code{fit}) shows the number of domains and the split tree of a
-\code{\link[=sigdots]{sigdots()}} result. \code{summary(fit)} shows, in addition, the settings of the run and a table
+\code{print(fit)} (or typing \code{fit}) shows the number of retained domains and the testing tree of
+a \code{\link[=sigdots]{sigdots()}} result. \code{summary(fit)} shows, in addition, the settings of the run and a table
 with one row per test; the table is also returned, as \code{summary(fit)$tests}, for use in your
 own code.
 }
 \details{
-The printed summary has four parts: the settings (header lines), the number of domains, the
-split tree, and the tests table, followed, where they apply, by the tests in which simulated
-datasets were invalid and replaced, the parts whose spots fall into separate pieces, and a
-note when the candidate domains were supplied by you.
+The printed summary has four parts: the settings (header lines), the number of retained
+domains, the testing tree, and the tests table, followed, where they apply, by the tests in
+which null replicates were invalid and replaced, the tests in which k-means took the place of
+the domain-detection method on some null replicates, the nodes whose spots fall into separate
+pieces, and a note when the initial candidate domains were supplied by you.
 }
 \section{The header lines}{
 
 \itemize{
 \item \code{Data}: the number of spots and genes, and, for an object, where the expression came from.
-\item \code{Start}: how the candidate domains were made (\code{cluster_method}, or "labels supplied by the
-user") and how many there are.
-\item \code{Spatial}: the computation of the spatial covariance (the full matrix, the Vecchia
-approximation with its number of neighbours, or the automatic choice between them by the
-memory a test needs).
-\item \code{Level}: \code{alpha}, the significance level for the whole tree.
-\item \code{P-values}: "Monte Carlo", or "normal approximation" with its numbers of simulated datasets
-(see \code{pvalue_method} in \code{\link[=sigdots]{sigdots()}}).
+\item \code{Start}: how the initial candidate domains were made (\code{cluster_method}, or "labels supplied
+by the user") and how many there are (\code{K0}).
+\item \code{Spatial}: the computation of the spatial covariance (the full-matrix computation, the
+Vecchia approximation with its number of neighbors, or the automatic choice between them by
+the memory a test needs).
+\item \code{Alpha}: \code{alpha}, the overall error level.
+\item \code{P-values}: "Monte Carlo", or "normal-adaptive approximation" with its numbers of null
+replicates (see \code{pvalue_method} in \code{\link[=sigdots]{sigdots()}}).
 }
 }
 
-\section{The split tree}{
+\section{The testing tree}{
 
-Every line that starts with a number in brackets, \verb{[9]} say, is a part of the tree (a
-\emph{node}): the number of spots it holds and the candidate domains it is made of, then the
-decision of the test at that node. SigDoTS tests from the top: the whole sample first, then
-the two sides of every split. \code{split} means the two sides are significantly different and
-each side is tested in turn; \verb{no split} means they are not, and the part is a domain.
-\verb{=> DOMAIN k} marks a part that was not split further: it is the k-th domain, and the
-lines under it list the candidate domains it contains with their numbers of spots. A single
-candidate domain is never tested; when its parent is split, it is a domain by itself.
-\verb{[!] NOT TESTED} marks a part for which no simulated dataset gave a testable split; it is
-reported as a domain. The tree is drawn with box-drawing characters, or with \verb{|--} and
-\verb{`--} where the console cannot show them.
+Every line that starts with a number in brackets, \verb{[9]} say, is a node of the tree: the
+number of spots it holds and the candidate domains descending from it, then the decision of
+the test at that node. SigDoTS tests from the root: the whole sample first, then the two
+child regions of every rejected node. \code{split} means that the test rejected the single-domain
+null hypothesis: the two child regions are retained and each is tested in turn. \verb{no split}
+means that it did not reject: the child regions are merged, and the node is a retained
+domain. \verb{=> DOMAIN k} marks a node that was not split further: it is the k-th retained
+domain, and the lines under it list the candidate domains it contains with their numbers of
+spots. A leaf (a single candidate domain) is never tested; when its parent is split, it is a
+retained domain by itself. \verb{[!] NOT TESTED} marks a node for which no null replicate gave a
+testable split; it is reported as a retained domain. The tree is drawn with box-drawing
+characters, or with \verb{|--} and \verb{`--} where the console cannot show them.
 }
 
 \section{The tests table}{
 
-One row per part of the tree that the testing reached, from the top. The printed table shows
-the tested parts; the returned table, \code{summary(fit)$tests}, has every reached part, with \code{NA}
-numbers for those not tested. The columns:
+One row per node of the tree that the testing reached, from the root. The printed table
+shows the tested nodes; the returned table, \code{summary(fit)$tests}, has every reached node,
+with \code{NA} numbers for those not tested. The columns:
 \itemize{
 \item \code{node} (printed as \code{test}): the node number used in the tree;
-\item \code{spots}: the number of spots in that part;
-\item \code{candidate_domains}: the candidate domains in that part (in the returned table only);
-\item \code{statistic}: the split statistic of the data, between 0 and 1: the within-group sum of
-squares of the two sides of the split divided by the total sum of squares, over all genes.
-A smaller value means a clearer split;
-\item \code{null_used}: the number of valid simulated single-domain datasets the test used. An
-invalid one (its candidate domains cannot all be joined along the spot links, or a side of
-its top split has fewer than \code{min_child_size} spots) is replaced by a new one and is not
-counted here; the summary lists the tests where this happened, with the number replaced
-and the reasons;
-\item \code{p_value} (printed as \code{p}): the p-value of the test. With the Monte Carlo p-value it is
-(1 + the number of simulated datasets whose statistic was at most the observed one) /
-(1 + \code{null_used}), so with few simulated datasets it can take only a few values; the
-decision is what the test establishes. With the normal approximation it is the normal
-probability of a statistic at most the observed one, given the mean and standard deviation
-of the simulated statistics; it is printed in scientific notation when below 0.0001;
-\item \code{level}: the significance level of this test, \code{alpha * (spots - 1) / (n - 1)} for a sample
-of n spots, which keeps the probability of any false split in the whole tree at most
-\code{alpha};
-\item \code{decision}: \code{split} when \code{p_value <= level}, \verb{no split} otherwise, or why the part was not
-tested: \verb{not tested: no valid simulated dataset} (none of the simulated datasets gave a
-testable split), \verb{not tested: too few spots} or \verb{not tested: a side too small} (smaller
-than \code{min_node_size} or \code{min_child_size} of \code{\link[=sigdots_control]{sigdots_control()}}),
-\verb{not tested: B_cap too small} (the level is so small that more than \code{B_cap} simulated
-datasets would be needed). A part that is not tested is reported as a domain.
+\item \code{spots}: the number of spots in that node;
+\item \code{candidate_domains}: the candidate domains descending from that node (in the returned table
+only);
+\item \code{statistic} (printed as \code{CI}): the cluster index of the candidate split at that node,
+between 0 and 1: the within-region sum of squares of the two child regions divided by the
+total sum of squares, over all genes. Smaller values indicate greater separation;
+\item \code{null_used}: the number of valid null replicates the test used. An invalid one (its
+candidate domains are not all spatially connected, or a child region of its root split has
+fewer than \code{min_child_size} spots) is discarded and replaced by a new one and is not counted
+here; the summary lists the tests where this happened, with the number replaced and the
+reasons;
+\item \code{p_value} (printed as \code{p}): the p-value of the test. The Monte Carlo p-value is
+(1 + the number of null replicates whose cluster index was at most the observed one) /
+(1 + \code{null_used}), so with few null replicates it can take only a few values; the
+decision is what the test establishes. With the normal-adaptive approximation it is the
+normal probability of a cluster index at most the observed one, given the mean and standard
+deviation of the null replicates' cluster indices; it is printed in scientific notation when
+below 0.0001;
+\item \code{level} (printed as \code{threshold}): the node-specific threshold of this test,
+\code{alpha * (spots - 1) / (n - 1)} for a sample of n spots, which controls the family-wise
+error rate of the whole tree at \code{alpha} when the p-values are valid;
+\item \code{decision}: \code{split} when \code{p_value <= level}, \verb{no split} otherwise, or why the node was not
+tested: \verb{not tested: no valid null replicate} (none of the null replicates gave a testable
+split), \verb{not tested: too few spots} or \verb{not tested: a child region too small} (smaller than
+\code{min_node_size} or \code{min_child_size} of \code{\link[=sigdots_control]{sigdots_control()}}),
+\verb{not tested: B_cap too small} (the threshold is so small that more than \code{B_cap} null
+replicates would be needed), and, rarely, \verb{not tested: one candidate domain},
+\verb{not tested: normal-adaptive approximation impossible} or
+\verb{not tested: too few null replicates} (the normal-adaptive approximation could not be
+computed). A node that is not tested is reported as a retained domain.
 }
 }
 
 \section{Separate pieces}{
 
-Candidate domains are merged along the nearest-neighbour links of their spots (\code{k_nn} of
-\code{\link[=sigdots_control]{sigdots_control()}}). The spots of a tested part may fall into separate pieces on these links
-(a layer cut by a fold of the tissue, or a few spots whose neighbours all belong to other
-candidate domains). \code{summary()} lists such parts with the sizes of their pieces (for example
-"242, 49, 14 and 3 single spots"). A simulated dataset in which a piece gets a candidate
-domain of its own cannot be arranged in a tree; it is invalid and is replaced. If the
+Candidate domains are merged along the nearest-neighbor links of their spots (\code{k_nn} of
+\code{\link[=sigdots_control]{sigdots_control()}}). The spots of a tested node may fall into separate pieces on these links
+(a layer cut by a fold of the tissue, or a few spots whose neighbors all belong to other
+candidate domains). \code{summary()} lists such nodes with the sizes of their pieces (for example
+"242, 49, 14 and 3 single spots"). A null replicate in which a piece gets a candidate domain
+of its own cannot be arranged in a tree; it is invalid and is replaced. If the initial
 candidate domains of the data themselves cannot all be joined because the whole sample is in
 separate pieces, SigDoTS joins each smaller piece to the rest by a link between their closest
 spots before it builds the tree, and says so.
@@ -124,6 +131,6 @@ summary(fit)$tests
 }
 }
 \seealso{
-\code{\link[=domains]{domains()}} for the domain of every spot, \code{\link[=plot.sigdots]{plot.sigdots()}} for the maps and the tree,
-\code{\link[=sigdots]{sigdots()}} for the components of the result.
+\code{\link[=domains]{domains()}} for the retained domain of every spot, \code{\link[=plot.sigdots]{plot.sigdots()}} for the maps and
+the tree, \code{\link[=sigdots]{sigdots()}} for the components of the result.
 }

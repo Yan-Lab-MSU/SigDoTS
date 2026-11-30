@@ -24,9 +24,9 @@ object, in \code{colData(object)} for the others.
 \description{
 \code{add_domains()} writes the result of \code{\link[=sigdots]{sigdots()}} into the per-spot metadata of the object
 the data came from, so that the domains can be used like any other per-spot label (plotting,
-subsetting, differential expression). Two columns are added: \code{sigdots_domain}, the domain
-number of every spot (\code{NA} for a spot in a part of the tree that could not be tested), and
-\code{sigdots_candidate_domain}, the candidate domain the spot was in.
+subsetting, differential expression). Two columns are added: \code{sigdots_domain}, the retained
+domain of every spot, and \code{sigdots_candidate_domain}, the initial candidate domain the spot
+was in.
 }
 \details{
 The spots are matched by their identifiers (the column names of the object and the

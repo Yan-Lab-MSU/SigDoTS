@@ -11,13 +11,13 @@
 
 \item{type}{Which plot to draw, one of:
 \itemize{
-\item \code{"domains"} (the default): a map of the spots at their coordinates, each coloured by
-its domain, with the domain numbers and the boundaries between domains drawn in.
-\item \code{"candidates"}: the same map coloured by candidate domain, with the boundaries of the final
-domains drawn in, so that you can see which candidate domains were merged.
-\item \code{"tree"}: the split tree, as \code{print(x)} shows it, as a diagram: every tested part with
-its decision, p-value and level; the parts that became domains in the colours of
-\code{"domains"}; the candidate domains along the bottom.
+\item \code{"domains"} (the default): a map of the spots at their coordinates, each colored by
+its retained domain, with the domain numbers and the boundaries between domains drawn in.
+\item \code{"candidates"}: the same map colored by initial candidate domain, with the boundaries of
+the retained domains drawn in, so that you can see which candidate domains were merged.
+\item \code{"tree"}: the testing tree, as \code{print(x)} shows it, as a diagram: every tested node with
+its decision, p-value and node-specific threshold; the nodes that became retained domains
+in the colors of \code{"domains"}; the initial candidate domains (the leaves) along the bottom.
 }}
 
 \item{point_size}{For the two maps: the size of the points, a positive number. \code{NULL} (the
@@ -30,17 +30,17 @@ A ggplot object; printing it draws the plot.
 }
 \description{
 \code{plot(fit, type = ...)} draws one of three plots of a \code{\link[=sigdots]{sigdots()}} result: a map of the
-domains, a map of the candidate domains, or the split tree. Each plot is a ggplot2 object, so
-titles, colours and themes can be changed by adding to it as usual, and it can be saved with
-\code{ggplot2::ggsave()}.
+retained domains, a map of the initial candidate domains, or the testing tree. Each plot is a
+ggplot2 object, so titles, colors and themes can be changed by adding to it as usual, and it
+can be saved with \code{ggplot2::ggsave()}.
 }
 \details{
 The maps draw each spot at its coordinates with equal scales on the two axes, and the y axis
 pointing upwards. Image coordinates (such as the pixel rows of a Visium image) count
 downwards, so a map may appear upside down compared with the tissue image; add
-\code{ggplot2::scale_y_reverse()} to turn it. Domains are coloured in the order of their numbers
-with a fixed palette of eight colours (more domains use \code{grDevices::hcl.colors()}); the
-boundaries are drawn between neighbouring spots of different domains. Each domain's number
+\code{ggplot2::scale_y_reverse()} to turn it. Domains are colored in the order of their numbers
+with a fixed palette of eight colors (more domains use \code{grDevices::hcl.colors()}); the
+boundaries are drawn between neighboring spots of different domains. Each domain's number
 is written inside the domain, not on a boundary: for every spot of the domain, the distance
 to the nearest spot of another domain or to the edge of the tissue is
 measured, and among the spots where it is at least three quarters of its largest value, the
@@ -58,6 +58,6 @@ plot(fit) + ggplot2::ggtitle("My title")
 }
 }
 \seealso{
-\code{\link[=summary.sigdots]{summary.sigdots()}} for the tests as a table, \code{\link[=domains]{domains()}} for the domain of every
-spot.
+\code{\link[=summary.sigdots]{summary.sigdots()}} for the tests as a table, \code{\link[=domains]{domains()}} for the retained domain of
+every spot.
 }

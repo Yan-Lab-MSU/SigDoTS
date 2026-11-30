@@ -95,19 +95,19 @@
 #' Plot a SigDoTS result
 #'
 #' `plot(fit, type = ...)` draws one of three plots of a [sigdots()] result: a map of the
-#' domains, a map of the candidate domains, or the split tree. Each plot is a ggplot2 object, so
-#' titles, colours and themes can be changed by adding to it as usual, and it can be saved with
-#' `ggplot2::ggsave()`.
+#' retained domains, a map of the initial candidate domains, or the testing tree. Each plot is a
+#' ggplot2 object, so titles, colors and themes can be changed by adding to it as usual, and it
+#' can be saved with `ggplot2::ggsave()`.
 #'
 #' @param x A result of [sigdots()].
 #' @param type Which plot to draw, one of:
-#'   * `"domains"` (the default): a map of the spots at their coordinates, each coloured by
-#'     its domain, with the domain numbers and the boundaries between domains drawn in.
-#'   * `"candidates"`: the same map coloured by candidate domain, with the boundaries of the final
-#'     domains drawn in, so that you can see which candidate domains were merged.
-#'   * `"tree"`: the split tree, as `print(x)` shows it, as a diagram: every tested part with
-#'     its decision, p-value and level; the parts that became domains in the colours of
-#'     `"domains"`; the candidate domains along the bottom.
+#'   * `"domains"` (the default): a map of the spots at their coordinates, each colored by
+#'     its retained domain, with the domain numbers and the boundaries between domains drawn in.
+#'   * `"candidates"`: the same map colored by initial candidate domain, with the boundaries of
+#'     the retained domains drawn in, so that you can see which candidate domains were merged.
+#'   * `"tree"`: the testing tree, as `print(x)` shows it, as a diagram: every tested node with
+#'     its decision, p-value and node-specific threshold; the nodes that became retained domains
+#'     in the colors of `"domains"`; the initial candidate domains (the leaves) along the bottom.
 #' @param point_size For the two maps: the size of the points, a positive number. `NULL` (the
 #'   default) means `45 / sqrt(number of spots)`, kept between 0.2 and 3.
 #' @param ... Not used.
@@ -115,17 +115,17 @@
 #' The maps draw each spot at its coordinates with equal scales on the two axes, and the y axis
 #' pointing upwards. Image coordinates (such as the pixel rows of a Visium image) count
 #' downwards, so a map may appear upside down compared with the tissue image; add
-#' `ggplot2::scale_y_reverse()` to turn it. Domains are coloured in the order of their numbers
-#' with a fixed palette of eight colours (more domains use `grDevices::hcl.colors()`); the
-#' boundaries are drawn between neighbouring spots of different domains. Each domain's number
+#' `ggplot2::scale_y_reverse()` to turn it. Domains are colored in the order of their numbers
+#' with a fixed palette of eight colors (more domains use `grDevices::hcl.colors()`); the
+#' boundaries are drawn between neighboring spots of different domains. Each domain's number
 #' is written inside the domain, not on a boundary: for every spot of the domain, the distance
 #' to the nearest spot of another domain or to the edge of the tissue is
 #' measured, and among the spots where it is at least three quarters of its largest value, the
 #' number goes to the one nearest the domain's mean position. A domain in several separate
 #' pieces is numbered once. The candidate map numbers its candidate domains in the same way.
 #' @return A ggplot object; printing it draws the plot.
-#' @seealso [summary.sigdots()] for the tests as a table, [domains()] for the domain of every
-#'   spot.
+#' @seealso [summary.sigdots()] for the tests as a table, [domains()] for the retained domain of
+#'   every spot.
 #' @examples
 #' \donttest{
 #' fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
@@ -162,7 +162,7 @@ plot.sigdots <- function(x, type = c("domains", "candidates", "tree"),
                           colour = .ink, linewidth = 0.4, lineend = "round") +
     ggplot2::scale_colour_manual(values = pal[lev], drop = FALSE, name = "Domain") +
     ggplot2::coord_equal() + .map_theme() +
-    ggplot2::labs(title = sprintf("SigDoTS: %d domain%s", k, if (k == 1) "" else "s"),
+    ggplot2::labs(title = sprintf("SigDoTS: %d retained domain%s", k, if (k == 1) "" else "s"),
                   subtitle = sprintf("%d spots%s", fit$n_spots,
                                      if (anyNA(fit$domains)) sprintf("; %d not tested (grey)", sum(is.na(fit$domains))) else ""))
   if (!is.null(lab) && nrow(lab))
@@ -185,14 +185,14 @@ plot.sigdots <- function(x, type = c("domains", "candidates", "tree"),
                           colour = .ink, linewidth = 0.5, lineend = "round") +
     ggplot2::geom_text(data = lab, ggplot2::aes(x = x, y = y, label = label), colour = .ink, size = 3,
                        fontface = "bold") +
-    ggplot2::scale_colour_manual(values = .domain_colours(K), name = "Candidate domain") +
+    ggplot2::scale_colour_manual(values = .domain_colours(K), name = "Initial candidate domain") +
     ggplot2::coord_equal() + .map_theme() +
-    ggplot2::labs(title = sprintf("Candidate domains (%d) and final domains (%d)", K, length(fit$domain_nodes)),
-                  subtitle = "Black lines: boundaries between final domains")
+    ggplot2::labs(title = sprintf("Initial candidate domains (%d) and retained domains (%d)", K, length(fit$domain_nodes)),
+                  subtitle = "Black lines: boundaries between retained domains")
 }
 
-# Layout of the split tree: candidate domains along the bottom in the order of print(), each
-# internal node centred above its two children, depth from the top.
+# Layout of the testing tree: candidate domains along the bottom in the order of print(), each
+# internal node centred above its two children, depth from the root.
 .tree_layout <- function(fit) {
   tr <- fit$tree
   pos <- data.frame(node = tr$node, x = NA_real_, depth = NA_integer_)
@@ -258,15 +258,15 @@ plot.sigdots <- function(x, type = c("domains", "candidates", "tree"),
   # labels
   tested <- t[t$tested, , drop = FALSE]
   lab_test <- data.frame(x = nodes$x[match(tested$node, nodes$node)], y = nodes$y[match(tested$node, nodes$node)],
-                         label = sprintf("[%d] %d spots\n%s: p = %s, level %.4f%s", tested$node, tested$spots,
+                         label = sprintf("[%d] %d spots\n%s: p = %s, threshold %.4f%s", tested$node, tested$spots,
                                          tested$decision, .format_p(tested$p_value), tested$level,
                                          ifelse(is.na(match(tested$node, fit$domain_nodes)), "",
                                                 sprintf("\n=> DOMAIN %d", match(tested$node, fit$domain_nodes)))))
   un <- t[!t$tested, , drop = FALSE]
   lab_un <- data.frame(x = nodes$x[match(un$node, nodes$node)], y = nodes$y[match(un$node, nodes$node)],
                        label = sprintf("[%d] %d spots\n%s%s", un$node, un$spots,
-                                       ifelse(un$decision == "not tested: no valid simulated dataset",
-                                              "[!] NOT TESTED (no valid simulated dataset)", un$decision),
+                                       ifelse(un$decision == "not tested: no valid null replicate",
+                                              "[!] NOT TESTED (no valid null replicate)", un$decision),
                                        ifelse(is.na(match(un$node, fit$domain_nodes)), "",
                                               sprintf("\n=> DOMAIN %d", match(un$node, fit$domain_nodes)))))
   leaves <- nodes[nodes$status == "candidate domain", ]
@@ -290,8 +290,8 @@ plot.sigdots <- function(x, type = c("domains", "candidates", "tree"),
     ggplot2::scale_y_continuous(expand = ggplot2::expansion(add = c(0.6, 0.75))) +
     ggplot2::scale_x_continuous(expand = ggplot2::expansion(add = 0.6)) +
     .map_theme() +
-    ggplot2::labs(title = "SigDoTS split tree",
-                  subtitle = "Bottom row: candidate domains (name, number of spots)")
+    ggplot2::labs(title = "SigDoTS testing tree",
+                  subtitle = "Bottom row: initial candidate domains (name, number of spots)")
   if (!is.null(lab_dom))
     p <- p + ggplot2::geom_text(data = lab_dom, ggplot2::aes(x = x, y = y, label = label), colour = .ink,
                                 fontface = "bold", size = 3, vjust = -0.9)

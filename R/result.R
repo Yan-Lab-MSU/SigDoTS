@@ -16,7 +16,7 @@
   walk(ot$root_id)
   cert <- vapply(fit$certified_regions, `[[`, integer(1), "node_id")
   domain_nodes <- preorder[preorder %in% cert]
-  # Every reached part is a domain or is split; no part is left without a domain. The two
+  # Every reached node is a retained domain or is split; no node is left without a domain. The two
   # fields below stay in the object (empty, all NA) because the maps and the tree plot read them.
   untested_nodes <- vapply(fit$untested_regions %||% list(), `[[`, integer(1), "node_id")
   domains <- rep(NA_integer_, n)
@@ -66,15 +66,15 @@
 
 # Why a reached node was not tested, in words (the engine's codes are kept in `skip_reason`).
 .skip_reason_text <- c(
-  all_null_replicates_failed = "not tested: no valid simulated dataset",
+  all_null_replicates_failed = "not tested: no valid null replicate",
   below_min_node_size = "not tested: too few spots",
-  below_min_child_size_observed_split = "not tested: a side too small",
+  below_min_child_size_observed_split = "not tested: a child region too small",
   bootstrap_resolution_exceeds_cap = "not tested: B_cap too small",
   Kv_less_than_2 = "not tested: one candidate domain",
-  invalid_normal_approximation = "not tested: normal approximation impossible",
-  insufficient_valid_normal_replicates = "not tested: too few simulated datasets")
+  invalid_normal_approximation = "not tested: normal-adaptive approximation impossible",
+  insufficient_valid_normal_replicates = "not tested: too few null replicates")
 
-# One row per node the top-down traversal reached, in preorder.
+# One row per node the traversal from the root reached, in preorder.
 .sigdots_tests_table <- function(fit, preorder, candidate_names) {
   tr <- fit$observed_tree$node_table
   reached <- preorder[preorder %in% fit$diagnostics$tested_nodes]
@@ -126,18 +126,18 @@
   out
 }
 
-# Why a simulated dataset was invalid, in words (the engine's messages, shortened).
+# Why a null replicate was invalid, in words (the engine's messages, shortened).
 .invalid_reason_text <- function(msg) {
   msg <- as.character(msg)
-  out <- ifelse(msg == "null_root_split_below_min_child_size", "a side of its top split below min_child_size",
+  out <- ifelse(msg == "null_root_split_below_min_child_size", "a child region of its root split below min_child_size",
          ifelse(grepl("No adjacent mergeable groups remain", msg, fixed = TRUE),
-                "its candidate domains could not all be joined along the spot links", msg))
+                "its candidate domains are not all spatially connected", msg))
   ifelse(nchar(out) > 120L, paste0(substr(out, 1L, 117L), "..."), out)
 }
 
-# Warnings at the end of a run: parts where no simulated dataset was valid, tests where the limit
-# on extra draws was reached, simulated datasets clustered by k-means in place of the chosen
-# method, tests that would need more than B_cap simulated datasets, and spots in separate pieces
+# Warnings at the end of a run: nodes where no null replicate was valid, tests where the limit
+# on additional draws was reached, null replicates divided by k-means in place of the chosen
+# method, tests that would need more than B_cap null replicates, and spots in separate pieces
 # joined to build the tree. Short: what happened, which nodes, what to do; the reasons are in
 # vignette("faq").
 .sigdots_warnings <- function(res) {
@@ -145,17 +145,17 @@
   none <- t[t$skip_reason %in% "all_null_replicates_failed", , drop = FALSE]
   if (nrow(none)) {
     warning(sprintf(paste0(
-      "No simulated dataset gave a testable split at %d part(s) of the tree, so these parts were not tested and are ",
-      "reported as domains: %s. See summary() and vignette(\"faq\")."),
+      "No null replicate gave a testable split at %d node(s) of the tree, so these nodes were not tested and are ",
+      "reported as retained domains: %s. See summary() and vignette(\"faq\")."),
       nrow(none),
-      paste(sprintf("node %d (%d spots, candidate domains %s; %d simulated datasets drawn: %s)", none$node, none$spots,
+      paste(sprintf("node %d (%d spots, candidate domains %s; %d null replicates drawn: %s)", none$node, none$spots,
                     none$candidate_domains, none$null_drawn, none$null_invalid_reasons), collapse = "; ")),
       call. = FALSE)
   }
   lim <- t[t$tested & t$limit_reached, , drop = FALSE]
   if (nrow(lim)) {
     warning(sprintf(paste0(
-      "The limit on extra draws was reached at %d test(s), so the p-value comes from fewer valid simulated datasets ",
+      "The limit on additional draws was reached at %d test(s), so the p-value comes from fewer valid null replicates ",
       "than planned: %s. See summary() and vignette(\"faq\")."),
       nrow(lim),
       paste(sprintf("node %d (%d valid of %d planned; %d invalid)", lim$node, lim$null_used, lim$null_max,
@@ -165,8 +165,8 @@
   fb <- t[!is.na(t$null_kmeans_fallback) & t$null_kmeans_fallback > 0L, , drop = FALSE]
   if (nrow(fb)) {
     warning(sprintf(paste0(
-      "cluster_method = \"%s\" failed on some simulated datasets, and k-means took its place there: %s. ",
-      "Set kmeans_fallback = FALSE in sigdots_control() to treat such simulated datasets as invalid instead."),
+      "cluster_method = \"%s\" failed on some null replicates, and k-means took its place there: %s. ",
+      "Set kmeans_fallback = FALSE in sigdots_control() to treat such null replicates as invalid instead."),
       res$settings$cluster_method,
       paste(sprintf("node %d (%d of %d)", fb$node, fb$null_kmeans_fallback, fb$null_used), collapse = "; ")),
       call. = FALSE)
@@ -174,20 +174,20 @@
   capped <- t[t$skip_reason %in% "bootstrap_resolution_exceeds_cap", , drop = FALSE]
   if (nrow(capped)) {
     warning(sprintf(paste0(
-      "At %d part(s) of the tree the test would need more than B_cap = %d simulated datasets: node(s) %s. ",
-      "These parts were not tested and are reported as domains. To test them, raise B_cap in sigdots_control()."),
+      "At %d node(s) of the tree the test would need more than B_cap = %d null replicates: node(s) %s. ",
+      "These nodes were not tested and are reported as retained domains. To test them, raise B_cap in sigdots_control()."),
       nrow(capped), res$settings$control$B_cap, paste(capped$node, collapse = ", ")), call. = FALSE)
   }
   if (length(res$spot_pieces) > 1L) {
     warning(sprintf(paste0(
-      "The candidate domains could not all be joined along the %d-nearest-neighbour links, because the spots form ",
+      "The initial candidate domains could not all be joined along the %d-nearest-neighbor links, because the spots form ",
       "%d separate pieces; the pieces were joined by their closest spots to build the tree. See summary()."),
       res$settings$control$k_nn, length(res$spot_pieces)), call. = FALSE)
   }
   invisible(NULL)
 }
 
-# The table summary() prints and returns: one row per part of the tree the testing reached.
+# The table summary() prints and returns: one row per node of the tree the testing reached.
 .summary_tests <- function(fit) {
   t <- fit$tests
   data.frame(node = t$node, spots = t$spots, candidate_domains = t$candidate_domains, statistic = t$statistic,
@@ -195,7 +195,7 @@
              stringsAsFactors = FALSE)
 }
 
-#' The domain of every spot
+#' The retained domain of every spot
 #'
 #' `domains(fit)` returns the result of [sigdots()] as a table with one row per spot, in the
 #' order of the input data, so that it can be joined to any other per-spot information (the
@@ -206,14 +206,14 @@
 #' @return A data frame with one row per spot and three columns:
 #'   * `spot`: the spot identifier (the row name of the expression matrix, or the row number
 #'     when there are no row names);
-#'   * `domain`: the number of the domain the spot belongs to, 1, 2, ... in the order of the
-#'     split tree from left to right (as printed by `print(fit)`);
-#'   * `candidate_domain`: the candidate domain the spot was in before the tests (its number, or your
-#'     own label when `candidate_labels` was given).
-#' @details The domains are numbered by their position in the split tree, from left to right
-#'   as `print(fit)` draws it, not by size. The spots of domain `k` are
+#'   * `domain`: the number of the retained domain the spot belongs to, 1, 2, ... in the order
+#'     of the testing tree from left to right (as printed by `print(fit)`);
+#'   * `candidate_domain`: the initial candidate domain the spot was in before the tests (its
+#'     number, or your own label when `candidate_labels` was given).
+#' @details The retained domains are numbered by their position in the testing tree, from left
+#'   to right as `print(fit)` draws it, not by size. The spots of domain `k` are
 #'   `domains(fit)$spot[domains(fit)$domain == k]`.
-#' @seealso [summary.sigdots()] for the tests, [plot.sigdots()] for a map of the domains.
+#' @seealso [summary.sigdots()] for the tests, [plot.sigdots()] for a map of the retained domains.
 #' @examples
 #' \donttest{
 #' fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
