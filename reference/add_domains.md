@@ -4,9 +4,8 @@
 per-spot metadata of the object the data came from, so that the domains
 can be used like any other per-spot label (plotting, subsetting,
 differential expression). Two columns are added: `sigdots_domain`, the
-domain number of every spot (`NA` for a spot in a part of the tree that
-could not be tested), and `sigdots_candidate_domain`, the candidate
-domain the spot was in.
+retained domain of every spot, and `sigdots_candidate_domain`, the
+initial candidate domain the spot was in.
 
 ## Usage
 
@@ -61,8 +60,8 @@ if (requireNamespace("SpatialExperiment", quietly = TRUE)) {
   spe <- add_domains(spe, fit)
   table(SummarizedExperiment::colData(spe)$sigdots_domain)
 }
-#> 
-#>   1   2   3 
-#> 300 300 300 
+#> Error: cluster_method = "banksy" needs the Bioconductor package(s) Banksy. Install with:
+#>   install.packages("BiocManager")
+#>   BiocManager::install(c("Banksy"))
 # }
 ```

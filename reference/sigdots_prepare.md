@@ -3,7 +3,7 @@
 `sigdots_prepare()` makes the expression matrix `x` that
 [`sigdots()`](sigdots.md) takes from a matrix of raw counts. It is the
 preparation used in the SigDoTS paper's simulations; any other
-normalisation and gene selection (Seurat's, scran's, ...) can be used
+normalization and gene selection (Seurat's, scran's, ...) can be used
 instead.
 
 ## Usage
@@ -40,14 +40,14 @@ ready for [`sigdots()`](sigdots.md).
 
 Three steps:
 
-1.  Normalisation: the counts of each spot are divided by the spot's
+1.  Normalization: the counts of each spot are divided by the spot's
     total count and multiplied by `scale_factor`.
 
 2.  Log transform: log(1 + value), as
     [`Seurat::NormalizeData()`](https://satijalab.org/seurat/reference/NormalizeData.html)
     does by default.
 
-3.  Gene selection: the variance of every gene's log-normalised values
+3.  Gene selection: the variance of every gene's log-normalized values
     across the spots is computed, and the `n_genes` genes with the
     largest variance are kept, in decreasing order of variance.
 

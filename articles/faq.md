@@ -1,8 +1,9 @@
 # Troubleshooting and FAQ
 
-Every error and warning [`sigdots()`](../reference/sigdots.md) can give,
-what it means, and what to do; followed by the questions users ask most.
-Messages are quoted as the package prints them.
+The warnings [`sigdots()`](../reference/sigdots.md) gives at the end of
+a run and its common errors, what they mean, and what to do; followed by
+the questions users ask most. Messages are quoted as the package prints
+them.
 
 ## Errors before anything is computed
 
@@ -36,134 +37,129 @@ columns that hold the positions, for example `coords[, c("x", "y")]` or
 …”** The coordinates are not the spots’ positions (for example all
 zeros, or a column of indices). Check which columns you passed.
 
-**“Give K0, the number of candidate domains (or `candidate_labels`).”**
-`K0` has no default, because it depends on your tissue. Choose more
-candidate domains than domains you expect; see “How do I choose K0?”
-below.
+**“Give K0, the number of initial candidate domains (or
+`candidate_labels`).”** `K0` has no default, because it depends on your
+tissue. Choose more initial candidate domains than domains you expect;
+see “How do I choose K0?” below.
 
 **“K0 = 5, but `candidate_labels` has 8 distinct labels.”** When you
 give labels, `K0` is their number of distinct values; leave `K0` out.
 
 **“cluster_method =”banksy” needs the Bioconductor package(s) Banksy,
 SingleCellExperiment, SummarizedExperiment. Install with: …“** BANKSY
-and BayesSpace are not installed with SigDoTS. Run the printed
-`BiocManager::install()` command once, then rerun.
+(the default domain-detection method for the candidate domains) and
+BayesSpace are not installed with SigDoTS. Run the printed
+`BiocManager::install()` command once, then rerun; or use
+`cluster_method = "kmeans"`, which needs no other package.
 
-**“spatial_method =”exact” would need about 42.9 GiB of memory at a test
-on 32,000 spots, more than max_exact_memory_gib = 16. Use spatial_method
-= “vecchia”, or … raise it …“** The exact spatial computation stores an
-n x n matrix for a part of the tree with n spots. Use the default
-`spatial_method = "vecchia"`, or, on a machine with enough memory,
+**“spatial_method =”exact” would need about 42.90 GiB of memory at a
+test on 32000 spots, more than max_exact_memory_gib = 16. Use
+spatial_method = “auto” or “vecchia”, or … raise it …“** The full
+spatial covariance matrix has one row and one column per spot of the
+node being tested. Use the default `spatial_method = "auto"`, which
+switches to the Vecchia approximation for the tests that would need more
+memory than the limit, or, on a machine with enough memory,
 `control = sigdots_control(max_exact_memory_gib = 64)`.
 
 ## Warnings at the end of a run
 
-The run completed; the warning tells you about parts of the result that
-need attention. `summary(fit)` shows the parts concerned with their node
+The run completed; the warning tells you about nodes of the result that
+need attention. `summary(fit)` shows the nodes concerned with their node
 numbers.
 
-**“The spatial parameters could not be estimated at 2 part(s) of the
-tree (too few spots), so these parts were not tested and their spots
-have no domain: node 7 (48 spots, candidate domains 3,4); node 8 (48
-spots, candidate domains 1,2). A smaller K0 makes the parts larger; see
-summary() and vignette(”faq”).”** To estimate the spatial correlation at
-a part of the tree, SigDoTS uses pairs of spots that belong to the same
-candidate domain, sorted by distance. A part with few spots does not
-have enough such pairs (on a regular grid, about 80 spots are needed).
-SigDoTS leaves that part untested, still tests the rest of the tree,
-marks the part `[!] NOT TESTED` in the printed tree and grey in
-`plot(fit)`, and gives its spots `NA` in `domains(fit)`.
+**“No null replicate gave a testable split at 1 node(s) of the tree, so
+these nodes were not tested and are reported as retained domains: node 9
+(120 spots, candidate domains 2,5; 150 null replicates drawn: a child
+region of its root split below min_child_size (150)). See summary() and
+vignette(”faq”).”** A candidate split of the data is tested only when
+both of its child regions have at least `min_child_size` spots, and the
+candidate domains must be spatially connected (all joined along the
+links between neighboring spots). SigDoTS asks the same of every null
+replicate: one that does not meet this is invalid, is discarded, and is
+replaced by the next one, up to `max(20, ceiling(B / 4))` additional
+draws for a test that uses up to B valid replicates. Here none of the
+null replicates was valid, so there is no null distribution to compare
+the observed split with; the node is reported as a domain without a
+test.
 
-What to do: use fewer candidate domains (a smaller `K0`), so that each
-part of the tree is larger; or, if the untested part is small and you
-accept it as it is, treat its spots as one domain yourself. Do not
-interpret an untested part as “not significant”: it was not tested.
+It has been seen where the spots of a node lie in many small separate
+pieces and the null replicates are divided with a method that uses each
+spot’s neighborhood (BANKSY): the spots of a small isolated piece share
+most of their neighbors and tend to be grouped together even in null
+replicates, which have a single domain, so the root split cuts off that
+piece.
 
-**“At 1 part(s) of the tree, the simulated datasets whose top split left
-fewer than min_child_size = 8 spots on a side outnumbered the valid
-ones, so these parts were not tested and their spots have no domain:
-node 9 (120 spots, candidate domains 2,5; 31 simulated datasets
-replaced). See summary() and vignette(”faq”).”** A split of the data is
-tested only when both of its sides have at least `min_child_size` spots,
-so SigDoTS asks the same of every simulated dataset. One whose top split
-leaves fewer spots on a side is replaced by a new one and is not
-counted; `summary(fit)` lists the tests where this happened, with the
-number replaced. It has been seen where the spots of a part lie in many
-small separate pieces and the simulated datasets are grouped with a
-method that uses each spot’s neighbourhood (BANKSY): the spots of a
-small isolated piece share most of their neighbours and tend to be
-grouped together even in simulated data without any domain, so the top
-split cuts off that piece. When the replaced simulated datasets
-outnumber the valid ones, SigDoTS does not decide the test from the ones
-that remain: it leaves the part untested, still tests the rest of the
-tree, marks the part `[!] NOT TESTED`, and gives its spots `NA` in
-`domains(fit)`.
-
-What to do: look at where the spots of that part lie
+What to do: look at where the spots of that node lie
 (`plot(fit, type = "candidates")`). Fewer candidate domains (a smaller
-`K0`) usually give parts whose spots lie together. Do not interpret an
-untested part as “not significant”: it was not tested.
+`K0`) usually give nodes whose spots lie together. Do not read such a
+node as a test that failed to reject the single-domain null: it was not
+tested.
 
-**“At 1 test(s) the estimated spatial range ell is at the upper end of
-its allowed range (40): node(s) 8. Rerun with a wider range, for example
-control = sigdots_control(ell_range = c(0.3, 80)); see
-vignette(”faq”).”** `ell` says how far the spatial correlation of the
-noise reaches, in units of the distance between neighbouring spots.
-SigDoTS searches it between 0.3 and 40 by default. When the estimate
-sits at 40, the true value may be larger, and a single-domain model with
-too short a range makes splits look clearer than they are. Rerun with a
-wider range:
+**“The limit on additional draws was reached at 1 test(s), so the
+p-value comes from fewer valid null replicates than planned: node 8 (95
+valid of 120 planned; 55 invalid). See summary() and vignette(”faq”).”**
+The same situation, less severe: many null replicates were invalid, the
+limit on additional draws was reached, and the p-value was computed from
+the valid replicates. The split is retained only if that p-value is at
+most the node-specific threshold. `summary(fit)` lists the reasons.
 
-``` r
+**“cluster_method =”banksy” failed on some null replicates, and k-means
+took its place there: node 12 (3 of 120). …“** The domain-detection
+method stopped with an error on a few null replicates, and k-means on
+the principal components was used for those instead. With only a few
+such replicates the test is not affected much; to treat them as invalid
+instead, set `control = sigdots_control(kmeans_fallback = FALSE)`. A
+failure on the observed data always stops the run.
 
-fit <- sigdots(x, coords, K0 = 10, control = sigdots_control(ell_range = c(0.3, 80)))
-```
+**summary() says “Spots in separate pieces on the 6-nearest-neighbor
+graph”, for example “\[11\] 308 spots: pieces of 242, 49, 14 and 3
+single spots”** The spots of a node of the tree fall into separate
+pieces on the 6-nearest-neighbor graph (a layer cut by a fold; a few
+spots whose neighbors all belong to other candidate domains). The test
+is still made. A null replicate in which a piece gets a candidate domain
+of its own cannot be arranged in a tree and is invalid (see above), so
+such nodes tend to have more invalid null replicates. If a detached
+piece is a different piece of tissue rather than a fragment of the same
+layer, analyze it separately (subset its spots).
 
-If the estimate moves to the new upper end again, the tissue has
-correlation over very long distances relative to the spot spacing; look
-at `plot(fit, type = "correlogram", test = 8)`.
+**“The initial candidate domains could not all be joined along the
+6-nearest-neighbor links, because the spots form 2 separate pieces; the
+pieces were joined by their closest spots to build the tree.”** The
+whole sample is in separate pieces and no candidate domain lies in more
+than one of them, so the tree could not be built on the links between
+neighboring spots alone. SigDoTS added a link between the closest spots
+of the pieces. If the pieces are different pieces of tissue, analyze
+them separately.
 
-**summary() says “Spots in separate pieces on the 6-nearest-neighbour
-graph (joined by their closest spots for the tree)”, for example “\[11\]
-308 spots: pieces of 242, 49, 14 and 3 single spots”** This no longer
-stops a run. When the spots of a part of the tree fall into separate
-pieces on the 6-nearest-neighbour graph (a layer cut by a fold; a few
-spots whose neighbours all belong to other candidate domains), the
-pieces are joined by their closest spots before the tree is built, so
-that every grouping of a simulated dataset has a connected tree.
-[`summary()`](https://rdrr.io/r/base/summary.html) lists the parts where
-this happened, with the piece sizes. If a detached piece is a different
-piece of tissue rather than a fragment of the same layer, analyse it
-separately (subset its spots).
-
-**“At 1 part(s) of the tree the test would need more than B_cap = 5000
-simulated datasets: node(s) 23. These parts were not tested and are
-reported as domains. To test them, raise B_cap in sigdots_control().”**
-A test on m of the n spots uses the level `alpha * (m - 1) / (n - 1)`;
-for a small part of a very large sample this is tiny, and reaching it
-needs more than `B_cap` simulated datasets. Raise `B_cap`
-(`sigdots_control(B_cap = 20000)`), at the cost of time, or accept that
-part as a domain.
+**“At 1 node(s) of the tree the test would need more than B_cap = 5000
+null replicates: node(s) 23. These nodes were not tested and are
+reported as retained domains. To test them, raise B_cap in
+sigdots_control().”** A test on m of the n spots uses the node-specific
+threshold `alpha * (m - 1) / (n - 1)`; for a small node of a very large
+sample this is tiny, and reaching it needs more than `B_cap` null
+replicates. Raise `B_cap` (`sigdots_control(B_cap = 20000)`), at the
+cost of time, or accept that node as a domain.
 
 ## Questions
 
 ### How do I choose K0?
 
-`K0` is the number of candidate domains. SigDoTS merges candidate
-domains into domains; it never splits an candidate domain. So each
-candidate domain must lie inside one true domain, and `K0` must be
-larger than the number of domains you expect. Twice the expected number
-is a reasonable start. If `K0` is much too large, the lower parts of the
-tree become too small to test (see the first warning above); if it is
-too small, two true domains may share an candidate domain and can never
-be separated. Running SigDoTS with two or three values of `K0` and
-comparing `plot(fit)` is a good check: domains that are real appear for
-every `K0`.
+`K0` is the number of initial candidate domains. SigDoTS merges
+candidate domains into retained domains; it never splits a candidate
+domain. So each candidate domain must lie inside one true domain, and
+`K0` must be larger than the number of domains you expect. Twice the
+expected number is a reasonable start. If `K0` is much too large, the
+lower nodes of the tree become too small to test or need more than
+`B_cap` null replicates (see the warnings above); if it is too small,
+two true domains may share a candidate domain and can never be
+separated. Running SigDoTS with two or three values of `K0` and
+comparing `plot(fit)` is a good check of how much the retained domains
+depend on `K0`.
 
 ### I have a Seurat object / a SpatialExperiment / a Scanpy file. What do I pass?
 
 Pass the object itself: `sigdots(obj, K0 = 10)` for a Seurat object
-(normalised with `NormalizeData()`, variable genes set with
+(normalized with `NormalizeData()`, variable genes set with
 `FindVariableFeatures()`), `sigdots(spe, K0 = 10, genes = hvg)` for a
 SpatialExperiment with a `logcounts` assay. A Scanpy `.h5ad` file can be
 read into a SingleCellExperiment with `zellkonverter::readH5AD()`; then
@@ -178,97 +174,105 @@ and runnable examples:
 Yes: `sigdots(x, coords, candidate_labels = labels)`, or, for an object,
 the name of the metadata column,
 `sigdots(obj, candidate_labels = "seurat_clusters")`. The tree is built
-from your labels. The simulated datasets, however, are grouped with
-`cluster_method` (k-means by default), because SigDoTS must cluster each
-simulated dataset the same way every time. The test is therefore
-calibrated for labels made the way `cluster_method` makes them; when
-your labels come from a very different method, read the p-values with
-this in mind. If your tool is BANKSY or BayesSpace, prefer
+from your labels. The null replicates, however, are divided with
+`cluster_method` (BANKSY by default), because SigDoTS must rerun the
+same domain-detection method on every null replicate. The test is
+therefore calibrated for labels made the way `cluster_method` makes
+them; when your labels come from a very different method, read the
+p-values with this in mind. If your tool is BANKSY or BayesSpace, prefer
 `cluster_method = "banksy"` or `"bayesspace"`, which applies the same
-method to the data and to the simulated datasets.
+method to the data and to the null replicates.
 
 ### Why are the p-values so coarse (0.05, 0.033, 0.0909, 1)?
 
-Each test uses only as many simulated datasets as needed to decide: 10
-by default, raised to `ceiling(1 / level) - 1` (19 at the first test
-with `alpha = 0.05`) and stopped as soon as the decision cannot change.
-With B datasets the p-value is a multiple of 1/(B + 1). The decision
-(split or not) is what the test establishes; the p-value is reported for
-completeness. If you want finer p-values, raise `B_min` and `B_max`, for
-example `B_min = 100, B_max = 100`, which costs about ten times the run
-time at every test. More simulated datasets also give a true split that
-is only moderately clear a better chance of being kept; the error
-guarantee holds either way.
+Each test uses only as many null replicates as needed to decide: at
+least 20 and at most 120 by default, more where the threshold requires
+it (`ceiling(1 / threshold) - 1`), and it stops as soon as the decision
+cannot change. With B null replicates the Monte Carlo p-value is a
+multiple of 1/(B + 1), so the smallest p-value of a test with 120 of
+them is 1/121 = 0.0083. The decision (reject or not) is what the test
+establishes; the p-value is reported for completeness. If you want finer
+p-values, raise `B_min` and `B_max`; the run time grows in proportion,
+and the family-wise error control does not depend on them.
 
 ### Can the tests of a large tree run faster?
 
-The lower tests of a large tree have small levels, and a Monte Carlo
-test needs about 1 / level simulated datasets to keep a split (about 200
-for a part with a tenth of the spots).
-`pvalue_method = "normal_adaptive"` computes the p-value from a normal
-distribution fitted to the simulated statistics instead, with 10
-simulated datasets per test, or 50 when the result is near the level
-(`normal_n_initial`, `normal_n_refine`). It relies on the simulated
-statistics being roughly normal; the Monte Carlo p-value, the default,
-makes no such assumption.
+The lower tests of a large tree have small thresholds, and a Monte Carlo
+test needs about 1 / threshold null replicates to retain a split (about
+200 for a node with a tenth of the spots).
+`pvalue_method = "normal_adaptive"` (the normal-adaptive approximation)
+computes the p-value from a normal distribution fitted to the null
+cluster indices instead, with 10 null replicates per test, or 50 when
+the result is near the threshold (`normal_n_initial`,
+`normal_n_refine`). It relies on the null cluster indices being roughly
+normal; the Monte Carlo p-value, the default, makes no such assumption.
 
-### How many genes should I give, and how should they be normalised?
+### How many genes should I give, and how should they be normalized?
 
-Use normalised, log-transformed expression (for example log(1 + counts
-per 10,000)) and the most variable genes, typically 1,000 to 3,000. All
-genes you give enter the split statistic with equal weight per unit of
+Use normalized, log-transformed expression (for example log(1 + counts
+per 10,000)) and highly variable genes, typically 1,000 to 3,000. All
+genes you give enter the cluster index with equal weight per unit of
 variance; genes with larger variance count more. If you want every gene
 to count equally, scale the columns of `x` to unit variance first. Do
 not give raw counts.
 
 ### My tissue may be one domain. What does SigDoTS report then?
 
-The first test, on all spots, is not significant; SigDoTS reports one
-domain, and the tree shows `no split` at the top with your `K0`
-candidate domains under it.
+If the test at the root, on all spots, fails to reject the single-domain
+null, SigDoTS retains one domain, and the tree shows `no split` at the
+root with your `K0` candidate domains under it.
 
 ### Will I get the same result again?
 
 Yes, with the same data, arguments and `seed` (default 1), on any number
 of cores. SigDoTS also puts the random-number state of your session back
-when it returns. Changing `K0`, the normalisation or the gene set
+when it returns. Changing `K0`, the normalization or the gene set
 changes the candidate domains and therefore the tree.
 
 ### How many cores should I use?
 
-`n_cores` runs the simulated datasets of one test in parallel; the gain
-is largest at the first test, which uses 19 datasets at `alpha = 0.05`.
-On Linux and macOS use as many cores as you have, up to about 20. On
-Windows SigDoTS runs on one core and says so.
+`n_cores` runs the null replicates of one test in parallel. Every core
+holds its own copy of the data, so choose the number by the memory
+available; on a node of 25,343 cells, 4 cores were 2.9 times as fast as
+one, 8 cores 4.4 times and 16 cores 6.1 times. On Windows SigDoTS runs
+on one core and says so.
 
 ### How long will it take, and how much memory?
 
-See the table in the README (or
-[`vignette("own-data")`](../articles/own-data.md)). For orientation: 900
-spots take about 20 seconds on one core; 2,500 spots about 4 minutes on
-10 cores; 10,000 spots about 20 minutes on 10 cores with the exact
-computation. Memory grows with the square of the number of spots in the
-largest tested part; for samples above about 20,000 spots use the
-default Vecchia approximation and a computer with enough memory (the
-spatial-parameter estimation alone used 7 GiB at 20,000 spots and 29 GiB
-at 40,000).
+See “Run time and memory” in [`?sigdots`](../reference/sigdots.md) (or
+[`vignette("own-data")`](../articles/own-data.md)). Almost all of the
+time goes into the null replicates, on each of which the
+domain-detection method is rerun as on the data. For orientation, with
+BANKSY candidate domains on one core, one null replicate took 1.3
+seconds for a node of 1,189 spots, 30 seconds for 13,690 and 45 seconds
+for 25,343 (Vecchia approximation); a test uses up to 120 of them, or
+more where its threshold requires it. With the full-matrix computation,
+memory grows with the square of the number of spots in the node being
+tested; above about 19,800 spots SigDoTS switches to the Vecchia
+approximation by itself.
 
 ### What does `=> DOMAIN 2` mean in the printed tree?
 
-That part of the tree was not split further and is the second final
+That node of the tree was not split further and is the second retained
 domain. Domains are numbered from left to right in the tree;
 `domains(fit)` gives the number of each spot.
 
-### What do `eta` and `ell` mean?
+### How does SigDoTS treat spatial correlation inside a domain?
 
-They describe the spatial correlation of the noise that the
-single-domain model assumes, estimated anew at every test from pairs of
-spots in the same candidate domain: `eta` is the share of the noise
-variance that is correlated between spots (0 = none, 1 = all), `ell` is
-how far that correlation reaches, in spot spacings (Matérn 3/2
-correlation). They are nuisance parameters: SigDoTS estimates them so
-that the simulated data are as spatially smooth as the real data, which
-is what makes the test fair; they are not findings about the tissue.
+The single-domain null model lets neighboring spots be correlated: its
+spatial covariance is a Matérn-3/2 kernel whose length scale is the
+median distance from a spot to its fifth-nearest neighbor, so that the
+correlation spans the adjacent spots only (0.48 between adjacent spots
+of a Visium array). This range is specified before the test from the
+spatial coordinates, not estimated from the expression values: within
+one section, spatial correlation over distances comparable to the size
+of the regions cannot be distinguished from a difference in mean
+expression between domains (spatial confounding), so spatial correlation
+that extends beyond the specified range, such as a smooth expression
+gradient, is treated as a difference between domains. `ell_neighbor` in
+[`sigdots_control()`](../reference/sigdots_control.md) changes which
+nearest neighbor sets the length scale; the SigDoTS paper uses the fifth
+by default.
 
 ### On Linux, `library(SigDoTS)` fails with “libglpk.so.40: cannot open shared object file”
 

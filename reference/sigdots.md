@@ -1,15 +1,21 @@
 # Significance test for spatial domains
 
-`sigdots()` finds the spatial domains of a spatial transcriptomics
-sample that are supported by the data. It starts from an
-over-segmentation of the sample into `K0` *candidate domains* (more than
-the number of domains you expect), arranges the candidate domains in a
-tree by spatial adjacency and expression similarity, and tests the
-splits of the tree from the top down, each against a model in which the
-part being split is a single domain. A split is kept only when it is
-significant; the parts of the tree that are not split further are the
-domains. The probability that the result contains any false split is at
-most `alpha`. The section "How SigDoTS works" below describes each step.
+`sigdots()` determines which candidate spatial domains of a spatial
+transcriptomics sample to retain and which to merge. It starts from an
+oversegmentation of the sample into `K0` *initial candidate domains*
+(more than the number of domains you expect), arranges them in a
+spatially constrained hierarchy (the testing tree) by spatial adjacency
+and expression similarity, and tests the candidate splits of the tree
+from the root downward, each against the single-domain null hypothesis
+that the node being split is one domain. When a test rejects, the two
+child regions are retained and tested in turn; when it fails to reject,
+they are merged. The nodes that are not split further are the retained
+domains. The node-specific thresholds control the family-wise error rate
+at `alpha` when the within-domain spatial correlation does not exceed
+that specified by the single-domain null model. A merge means only that
+the test did not reject at its node-specific threshold, so merged
+candidate domains may still differ. The section "How SigDoTS works"
+below describes each step.
 
 ## Usage
 
@@ -20,16 +26,16 @@ sigdots(
   K0 = NULL,
   genes = NULL,
   assay = NULL,
-  cluster_method = c("kmeans", "bayesspace", "banksy"),
+  cluster_method = c("banksy", "kmeans", "bayesspace"),
   candidate_labels = NULL,
   cluster_args = list(),
-  n_pcs = 15,
-  spatial_method = c("vecchia", "exact"),
+  n_pcs = 30,
+  spatial_method = c("auto", "exact", "vecchia"),
   vecchia_neighbors = 60,
   alpha = 0.05,
   pvalue_method = c("monte_carlo", "normal_adaptive"),
-  B_min = 10,
-  B_max = 10,
+  B_min = 20,
+  B_max = 120,
   normal_n_initial = 10,
   normal_n_refine = 50,
   n_cores = 1,
@@ -47,18 +53,18 @@ sigdots(
 
   - An **expression matrix**: one row per spot (or cell), one column per
     gene, with the spot identifiers as row names. The values must
-    already be normalised, for example log(1 + 10,000 x count / total
+    already be normalized, for example log(1 + 10,000 x count / total
     count of the spot), as
     [`Seurat::NormalizeData()`](https://satijalab.org/seurat/reference/NormalizeData.html)
     or
     [`scuttle::logNormCounts()`](https://rdrr.io/pkg/scuttle/man/logNormCounts.html)
     give; do not give raw counts
     ([`sigdots_prepare()`](sigdots_prepare.md) makes the matrix from raw
-    counts). Use the most variable genes, typically 1,000 to 3,000. A
+    counts). Use highly variable genes, typically 1,000 to 3,000. A
     matrix, a data frame or a sparse `Matrix` is accepted. `coords` is
     then required.
 
-  - A **Seurat** object. The expression comes from the normalised
+  - A **Seurat** object. The expression comes from the normalized
     `"data"` layer of the assay given by `assay` (by default the
     object's default assay), restricted to the genes in `genes` (by
     default the variable genes set by
@@ -78,27 +84,27 @@ sigdots(
 
   The values are used as they are: genes are not scaled to variance 1,
   so a gene with a larger variance has more weight in the principal
-  components and in the split statistic.
+  components and in the cluster index.
 
 - coords:
 
   The positions of the spots: a matrix or data frame with one row per
   spot, in the same order as the rows of `x` (or, for an object, with
   the spot identifiers as row names), and two columns (x and y). Any
-  unit can be used: SigDoTS measures distances in units of the typical
-  distance between neighbouring spots (the median distance from a spot
-  to its nearest other spot). Required for a matrix `x`; for an object
-  it replaces the positions stored in the object.
+  unit can be used: the distances that matter are compared with the
+  distances between neighboring spots of the same sample. Required for a
+  matrix `x`; for an object it replaces the positions stored in the
+  object.
 
 - K0:
 
-  The number of candidate domains, a whole number from 2 up and smaller
-  than the number of spots. SigDoTS merges candidate domains into
-  domains and never splits a candidate domain, so `K0` must be larger
-  than the number of domains you expect, and large enough that every
-  candidate domain lies inside one true domain; see "Choosing K0" below.
-  Not needed when `candidate_labels` is given (if given as well, it must
-  equal the number of distinct labels).
+  The number of initial candidate domains, a whole number from 2 up and
+  smaller than the number of spots. SigDoTS merges candidate domains
+  into retained domains and never splits a candidate domain, so `K0`
+  must be larger than the number of domains you expect, and large enough
+  that every candidate domain lies inside one true domain; see "Choosing
+  K0" below. Not needed when `candidate_labels` is given (if given as
+  well, it must equal the number of distinct labels).
 
 - genes:
 
@@ -117,45 +123,47 @@ sigdots(
 
 - cluster_method:
 
-  How the spots are divided into the `K0` candidate domains, and, in
-  every test, how each simulated dataset is divided into candidate
-  domains. One of
+  The upstream domain-detection method: how the spots are divided into
+  the `K0` initial candidate domains, and, in every test, how each null
+  replicate is divided into candidate domains. One of
 
-  - `"kmeans"` (the default): k-means clustering of the first `n_pcs`
-    principal components of `x` (10 random starts, at most 100
-    iterations). Fast; it groups spots by expression only, so on real
-    tissue its candidate domains can be scattered across the section.
+  - `"banksy"` (the default): the BANKSY method, which combines each
+    spot's expression with information from neighboring spots and so
+    gives spatially coherent candidate domains (k-means on the BANKSY
+    principal components). Used in the SigDoTS paper for the DLPFC,
+    ovarian Visium HD and COAD Xenium analyses. Needs the Bioconductor
+    package Banksy (R 4.4 or later); `sigdots()` stops with the
+    installation command when it is missing.
 
-  - `"banksy"`: the BANKSY method, which clusters each spot by its own
-    expression together with the average expression of its neighbours
-    and so gives spatially coherent candidate domains (k-means on the
-    BANKSY principal components). Used in the SigDoTS paper for real
-    tissue. Needs the Bioconductor package Banksy (R 4.4 or later).
+  - `"kmeans"`: k-means clustering of the first `n_pcs` principal
+    components of `x` (10 random starts, at most 100 iterations). Fast
+    and needs no other package; it groups spots by expression only, so
+    on real tissue its candidate domains can be scattered across the
+    section.
 
   - `"bayesspace"`: the BayesSpace method, a Bayesian model with a
     spatial prior designed for the regular spot arrays of Visium and ST.
     Needs the Bioconductor package BayesSpace; it runs once for every
-    simulated dataset, which makes it slow.
+    null replicate, which makes it slow.
 
 - candidate_labels:
 
-  Your own candidate domains, instead of those of `cluster_method`: a
-  vector with one label per spot (numbers, character strings or a
-  factor, in the order of the spots, without missing values), or, for an
-  object, the name of a metadata column that holds them (for example
-  `"seurat_clusters"`). The tree is then built from these labels and
-  `K0` is their number of distinct values. The simulated datasets are
-  still divided with `cluster_method`, so the test is calibrated for
-  labels made by that method: when your labels come from BANKSY or
-  BayesSpace, set `cluster_method = "banksy"` or `"bayesspace"` as well.
-  `NULL` (the default) means the candidate domains are made with
-  `cluster_method`.
+  Your own initial candidate domains, instead of those of
+  `cluster_method`: a vector with one label per spot (numbers, character
+  strings or a factor, in the order of the spots, without missing
+  values), or, for an object, the name of a metadata column that holds
+  them (for example `"seurat_clusters"`). The tree is then built from
+  these labels and `K0` is their number of distinct values. The null
+  replicates are still divided with `cluster_method`, so the test is
+  calibrated for labels made by that method: set `cluster_method` to the
+  method your labels come from. `NULL` (the default) means the candidate
+  domains are made with `cluster_method`.
 
 - cluster_args:
 
   A named list of settings passed to BANKSY or BayesSpace (not used for
-  k-means). For `"banksy"`: `lambda` (the weight of the neighbourhood,
-  0.2 by default), `k_geom` (the number of neighbours, 15), `npcs` (the
+  k-means). For `"banksy"`: `lambda` (the weight of the neighborhood,
+  0.2 by default), `k_geom` (the number of neighbors, 15), `npcs` (the
   number of BANKSY principal components, `min(n_pcs, 20)`) and `use_agf`
   (`FALSE`). For `"bayesspace"`: `platform` (`"Visium"` or `"ST"`,
   `"Visium"` by default), `init.method` (`"mclust"`), `model` (`"t"`),
@@ -165,122 +173,128 @@ sigdots(
 
 - n_pcs:
 
-  The number of principal components of `x` (a whole number, 15 by
-  default) used by k-means to make the candidate domains, and to compute
-  the mean of each candidate domain when the candidate domains are
-  merged into the tree. The split statistic itself uses all genes.
+  The number of principal components of `x` (a whole number, 30 by
+  default) used to compute the mean of each candidate domain when the
+  candidate domains are merged into the tree, and by k-means to make the
+  candidate domains. The cluster index itself uses all genes.
 
 - spatial_method:
 
-  How the spatial covariance of the simulated data is computed:
+  How the spatial covariance of the single-domain null model is computed
+  at each test:
 
-  - `"vecchia"` (the default): the Vecchia approximation, in which each
-    spot depends directly only on its `vecchia_neighbors` nearest spots.
-    Memory and time grow in proportion to the number of spots, so it can
-    be used for any sample size.
+  - `"auto"` (the default): the full-matrix computation when its
+    estimated peak memory is at most `max_exact_memory_gib` of
+    [`sigdots_control()`](sigdots_control.md) (16 GiB, which holds up to
+    about 19,800 spots in the node being tested), and the Vecchia
+    approximation otherwise.
 
-  - `"exact"`: the exact computation, which stores and decomposes a
-    matrix with one row and one column per spot of the part being
-    tested. Its memory grows with the square of the number of spots and
-    its time with the cube; the run stops before it starts if a test
-    would need more memory than `max_exact_memory_gib` of
-    [`sigdots_control()`](sigdots_control.md).
+  - `"exact"`: always the full-matrix computation, with one row and one
+    column per spot of the node being tested. Its memory grows with the
+    square of the number of spots and its time with the cube; the run
+    stops if a test would need more memory than `max_exact_memory_gib`.
+
+  - `"vecchia"`: always the Vecchia approximation, in which each spot
+    depends directly only on its `vecchia_neighbors` nearest spots.
+    Memory and time grow in proportion to the number of spots.
 
 - vecchia_neighbors:
 
-  For `spatial_method = "vecchia"`: the number of nearest spots each
-  spot depends on (a whole number, 60 by default). More is closer to the
-  exact computation and slower.
+  For the Vecchia approximation: the number of nearest spots each spot
+  depends on (a whole number, 60 by default). More is closer to the
+  full-matrix computation and slower.
 
 - alpha:
 
-  The significance level for the whole tree, a number between 0 and 1
-  (0.05 by default): the probability that the result contains any false
-  split is at most `alpha`. A test on m of the n spots uses the level
-  `alpha * (m - 1) / (n - 1)`.
+  The overall error level, a number between 0 and 1 (0.05 by default). A
+  test on m of the n spots uses the node-specific threshold
+  `alpha * (m - 1) / (n - 1)`; these thresholds control the family-wise
+  error rate (the probability of rejecting at least one true
+  single-domain null) at `alpha` when the p-values are valid.
 
 - pvalue_method:
 
-  How the p-value of each test is computed from the simulated datasets:
+  How the p-value of each test is computed from the null replicates:
 
   - `"monte_carlo"` (the default, used for the main results of the
-    SigDoTS paper): the p-value is (1 + the number of simulated datasets
-    that split at least as clearly as the data) / (1 + the number of
-    simulated datasets). It makes no assumption about the distribution
-    of the split statistic. The number of simulated datasets is set by
-    `B_min` and `B_max`.
+    SigDoTS paper): the Monte Carlo p-value, (1 + the number of null
+    replicates whose cluster index is at most the observed one) / (1 +
+    the number of null replicates). It makes no assumption about the
+    distribution of the cluster index. The number of null replicates is
+    set by `B_min` and `B_max`.
 
-  - `"normal_adaptive"`: the p-value is the probability, under a normal
-    distribution with the mean and standard deviation of the simulated
-    statistics, of a statistic at most as large as the observed one.
-    Each test first simulates `normal_n_initial` datasets; when the
-    p-value from these lies between the test's level divided by
-    `normal_band` and the level multiplied by `normal_band` (see
-    [`sigdots_control()`](sigdots_control.md)), it simulates more, up to
+  - `"normal_adaptive"`: the normal-adaptive approximation. The p-value
+    is the probability, under a normal distribution with the mean and
+    standard deviation of the null replicates' cluster indices, of a
+    cluster index at most as large as the observed one. Each test first
+    draws `normal_n_initial` null replicates; when the p-value from
+    these lies between the test's threshold divided by `normal_band` and
+    the threshold multiplied by `normal_band` (see
+    [`sigdots_control()`](sigdots_control.md)), it draws more, up to
     `normal_n_refine` in all, and computes the p-value again from all of
-    them. A test thus uses 10 or 50 simulated datasets with the
-    defaults, whatever its level, whereas a Monte Carlo test needs about
-    `1 / level` of them to keep a split; it is therefore much faster for
-    the lower tests of a large tree. It relies on the simulated
-    statistics having roughly a normal distribution, and on their mean
-    and standard deviation, estimated from few datasets.
+    them. A test thus uses 10 or 50 null replicates with the defaults,
+    whatever its threshold, whereas a Monte Carlo test needs about
+    `1 / threshold` of them to reject; it is therefore much faster for
+    the lower tests of a large tree. It relies on the null cluster
+    indices having roughly a normal distribution, and on their mean and
+    standard deviation, computed from few null replicates. Unlike the
+    Monte Carlo p-value, it trades accuracy for speed.
 
 - B_min, B_max:
 
   For `pvalue_method = "monte_carlo"`: the smallest and the largest
-  number of simulated datasets for one test (whole numbers with
-  `1 <= B_min <= B_max`, both 10 by default).
+  number of null replicates for one test (whole numbers with
+  `1 <= B_min <= B_max`; 20 and 120 by default, the values the SigDoTS
+  paper uses for experimental data; its simulations use 10 and 50).
 
-  - A test simulates at least `B_min` datasets and stops as soon as its
-    decision can no longer change, so a split that is clearly not
-    significant stops early.
+  - A test draws at least `B_min` null replicates and stops as soon as
+    its decision can no longer change (sequential stopping), so a test
+    that clearly cannot reject stops early.
 
-  - When `1 / (B_max + 1)` is larger than the test's level, the p-value
-    could never reach the level; `B_max` is then raised for that test to
-    `ceiling(1 / level) - 1` (19 at the level 0.05), up to `B_cap` of
+  - When `1 / (B_max + 1)` is larger than the test's threshold, the
+    p-value could never reach the threshold; `B_max` is then raised for
+    that test to `ceiling(1 / threshold) - 1`, up to `B_cap` of
     [`sigdots_control()`](sigdots_control.md).
 
-  - With the defaults, every test therefore uses the smallest number of
-    simulated datasets that can establish its decision, as in the
-    SigDoTS paper's simulations: a split is kept only when the data
-    split more clearly than every simulated dataset.
+  - Only valid null replicates are counted; see step 8 of "How SigDoTS
+    works".
 
-  - Larger values give finer p-values and a better chance of keeping a
-    true split that is only moderately clear; the run time grows in
-    proportion. The error guarantee holds for any values.
+  - Larger values give finer p-values; the run time grows in proportion.
+    The family-wise error control does not depend on `B_min` and
+    `B_max`.
 
 - normal_n_initial, normal_n_refine:
 
-  For `pvalue_method = "normal_adaptive"`: the number of simulated
-  datasets every test starts with (a whole number from 2 up, 10 by
-  default), and the number it uses in all when its first p-value is near
-  the level (a whole number not smaller than `normal_n_initial`, 50 by
-  default). The defaults are those described in the SigDoTS paper.
-  Larger values make the estimated mean and standard deviation more
-  precise.
+  For `pvalue_method = "normal_adaptive"`: the number of null replicates
+  every test starts with (a whole number from 2 up, 10 by default), and
+  the number it uses in all when its first p-value is near the threshold
+  (a whole number not smaller than `normal_n_initial`, 50 by default).
+  The defaults are those described in the SigDoTS paper. Larger values
+  make the mean and standard deviation more precise.
 
 - n_cores:
 
-  The number of CPU cores used to simulate and cluster the datasets of
-  each test in parallel (a whole number, 1 by default). The result does
-  not depend on it. On Windows only 1 core is used, because the parallel
-  computation relies on process forking
+  The number of CPU cores used to draw the null replicates of each test
+  and rerun the domain-detection method on them in parallel (a whole
+  number, 1 by default). The result does not depend on it. On Windows
+  only 1 core is used, because the parallel computation relies on
+  process forking
   ([`parallel::mclapply()`](https://rdrr.io/r/parallel/mclapply.html)).
 
 - seed:
 
   The random seed, one number (1 by default). The same data, arguments
-  and seed give the same result on any number of cores. Each simulated
-  dataset has its own seed, derived from `seed`, the node and the
-  dataset's number. The random-number state of your session is restored
-  when `sigdots()` returns.
+  and seed give the same result on any number of cores. Each null
+  replicate has its own seed, derived from `seed`, the node and the
+  replicate's number. The random-number state of your session is
+  restored when `sigdots()` returns.
 
 - verbose:
 
   How much progress to print: `TRUE` (the default) prints one line per
-  test (its node, number of spots, decision, number of simulated
-  datasets and time); `FALSE` prints nothing; `2` prints the detailed
-  progress of every computation.
+  test (its node, number of spots, decision, number of null replicates
+  and time); `FALSE` prints nothing; `2` prints the detailed progress of
+  every computation (developer output, in the code's own terms).
 
 - control:
 
@@ -289,11 +303,11 @@ sigdots(
 
 ## Value
 
-An object of class `"sigdots"`. Read it with `print(fit)` (the split
+An object of class `"sigdots"`. Read it with `print(fit)` (the testing
 tree), `summary(fit)` (the settings and one row per test; see
 [`summary.sigdots()`](summary.sigdots.md)), [`domains()`](domains.md)
-(the domain of every spot as a table), `plot(fit)` (maps, the tree and
-the spatial correlation; see [`plot.sigdots()`](plot.sigdots.md)) and
+(the retained domain of every spot as a table), `plot(fit)` (maps and
+the tree; see [`plot.sigdots()`](plot.sigdots.md)) and
 [`add_domains()`](add_domains.md) (writes the domains into a Seurat or
 SpatialExperiment object). For programming, the object is a list with
 these components:
@@ -301,79 +315,63 @@ these components:
 - `domains`:
 
   Integer vector, one value per spot in the order of the input: the
-  domain of the spot, numbered 1, 2, ... from left to right in the
-  printed tree; `NA` for a spot in a part of the tree that could not be
-  tested.
+  retained domain of the spot, numbered 1, 2, ... from left to right in
+  the printed tree.
 
 - `domain_nodes`:
 
-  The node numbers of the domains, in the order of their numbers.
-
-- `untested_nodes`, `untested_spot_node`:
-
-  The node numbers of the parts that could not be tested (their spatial
-  parameters could not be estimated, or too many of their simulated
-  datasets had a top split with a side smaller than `min_child_size`),
-  and, for every spot, the node number of the untested part it lies in
-  (`NA` otherwise).
+  The node numbers of the retained domains, in the order of their
+  numbers.
 
 - `candidate_domains`, `candidate_names`:
 
-  The candidate domain of every spot, numbered 1 to `K0`, and the name
-  of each candidate domain (your own label when `candidate_labels` was
-  given).
+  The initial candidate domain of every spot, numbered 1 to `K0`, and
+  the name of each candidate domain (your own label when
+  `candidate_labels` was given).
 
 - `tree`:
 
-  A data frame with one row per node of the tree: `node`, `parent`,
-  `left` and `right` (node numbers; `NA` where there is none),
-  `is_candidate_domain` (a bottom end of the tree), `spots`,
-  `candidate_domains` (how many lie under the node) and `merge_score`
-  (the increase in the within-group sum of squares caused by the merge
+  A data frame with one row per node of the testing tree: `node`,
+  `parent`, `left` and `right` (node numbers; `NA` where there is none),
+  `is_candidate_domain` (a leaf of the tree), `spots`,
+  `candidate_domains` (how many descend from the node) and `merge_score`
+  (the increase in the within-region sum of squares caused by the merge
   that made the node).
 
 - `root`:
 
-  The node number of the top of the tree.
+  The node number of the root of the tree.
 
 - `spot_indices`, `groups_under`:
 
   Lists named by node number: the row numbers of the spots under each
-  node, and the candidate domains under each node.
+  node, and the candidate domains descending from each node.
 
 - `tests`:
 
-  A data frame with one row per node the testing reached, from the top,
+  A data frame with one row per node the testing reached, from the root,
   with the columns of `summary(fit)$tests` and more: `parent`,
   `left_spots`, `right_spots`, `tested`, `skip_reason`, `null_median`
-  (median statistic of the simulated datasets), `null_max` (the largest
-  number of simulated datasets the test could have used),
-  `null_replaced` (simulated datasets replaced because their top split
-  left fewer than `min_child_size` spots on a side; they are not counted
-  in `null_used`), `clearer` (simulated datasets that split at least as
-  clearly as the data), `stop_reason`, `p_initial` and `refined` (normal
-  approximation: the p-value from the first datasets, and whether more
-  were simulated), `ell` and `eta` (the estimated spatial parameters),
-  five flags for estimates at the ends of their ranges
-  (`ell_at_lower_end`, `ell_at_upper_end`, `ell_capped`,
-  `eta_at_lower_bound`, `eta_at_upper_bound`), `backend` and
-  `vecchia_neighbors` (the spatial computation), `pieces` (sizes of
-  separate pieces, see [`summary.sigdots()`](summary.sigdots.md)), and,
-  for a part whose spatial parameters could not be estimated,
-  `spatial_fit_reason`, `spatial_fit_usable_bins` and
-  `min_pairs_per_bin`.
+  (median cluster index of the null replicates), `null_max` (the number
+  of valid null replicates the test could have used), `null_drawn` (null
+  replicates drawn), `null_replaced` (invalid ones, discarded and
+  replaced and not counted in `null_used`), `null_invalid_reasons` (why
+  they were invalid), `limit_reached` (the limit on additional draws was
+  reached before the test had `null_max` valid ones),
+  `null_kmeans_fallback` (valid ones on which k-means took the place of
+  the domain-detection method), `clearer` (null replicates whose cluster
+  index is at most the observed one), `stop_reason`, `p_initial` and
+  `refined` (normal-adaptive approximation: the p-value from the first
+  null replicates, and whether more were drawn), `ell` (the length scale
+  of the spatial covariance used at the test, in the unit of `coords`),
+  `backend` and `vecchia_neighbors` (the spatial computation) and
+  `pieces` (sizes of separate pieces, see
+  [`summary.sigdots()`](summary.sigdots.md)).
 
 - `null_statistics`:
 
-  A list named by node number: the split statistics of the simulated
-  datasets of each test, in the order they were simulated.
-
-- `correlograms`:
-
-  A list named by node number: for each test, a data frame with the
-  spatial correlation at each distance (`distance` in spot spacings,
-  `correlation` observed, `fitted` by the model, `pairs` used), as drawn
-  by `plot(fit, type = "correlogram")`.
+  A list named by node number: the cluster indices of the valid null
+  replicates of each test, in the order they were drawn.
 
 - `coords`, `spot_ids`, `n_spots`, `n_genes`:
 
@@ -381,8 +379,10 @@ these components:
 
 - `spot_pieces`:
 
-  The sizes of the separate pieces of the spots' nearest-neighbour graph
-  (one number when all spots are connected).
+  `NULL`, or, when the initial candidate domains could not all be joined
+  along the nearest-neighbor links because the spots form separate
+  pieces, the sizes of those pieces (they were then joined by their
+  closest spots; see step 7 below).
 
 - `settings`:
 
@@ -394,93 +394,106 @@ these components:
 
 ## How SigDoTS works
 
-1.  **Candidate domains.** The spots are divided into `K0` candidate
-    domains with `cluster_method`, or taken from `candidate_labels`.
-    SigDoTS never splits a candidate domain; it decides which candidate
-    domains belong together. It therefore assumes that each candidate
-    domain lies inside one true domain.
+1.  **Initial candidate domains.** The spots are divided into `K0`
+    initial candidate domains with `cluster_method`, or taken from
+    `candidate_labels`. SigDoTS never splits a candidate domain; it
+    decides which candidate domains belong together. It therefore
+    assumes that each candidate domain lies inside one true domain.
 
-2.  **The tree.** Each spot is linked to its `k_nn` nearest spots (see
-    [`sigdots_control()`](sigdots_control.md)); two candidate domains
-    are neighbours when some of their spots are linked. Of all pairs of
-    neighbouring groups, the pair whose merge increases the within-group
-    sum of squares the least (Ward's criterion, computed on the means of
-    the groups in the first `n_pcs` principal components) is merged, and
-    this is repeated until one group is left. The result is a binary
-    tree whose top is the whole sample and whose bottom ends are the
-    candidate domains; every merge in it joins two groups that touch in
-    space.
+2.  **The testing tree.** Each spot is linked to its `k_nn` nearest
+    spots (see [`sigdots_control()`](sigdots_control.md)); two candidate
+    domains are adjacent when some of their spots are linked. Of all
+    pairs of adjacent regions, the pair whose merge increases the
+    within-region sum of squares the least (Ward linkage, computed on
+    the means of the regions in the first `n_pcs` principal components)
+    is merged, and this is repeated until one region is left. The result
+    is a spatially constrained hierarchy, a binary tree whose root is
+    the whole sample and whose leaves are the initial candidate domains;
+    every merge in it joins two adjacent regions.
 
-3.  **The statistic.** The splits are tested from the top. The statistic
-    of a split is the within-group sum of squares of its two sides
-    divided by the total sum of squares of the part, summed over all
-    genes: a number between 0 and 1, smaller for a clearer split.
+3.  **The cluster index.** The candidate splits are tested from the
+    root. The cluster index (CI) of a candidate split is the
+    within-region sum of squares of its two child regions divided by the
+    total sum of squares of the node, summed over all genes: a number
+    between 0 and 1; smaller values indicate greater separation.
 
-4.  **The reference.** To judge whether the observed statistic is small,
-    SigDoTS simulates datasets for the spots of the part from a model in
-    which the part is a single domain (step 5). Each simulated dataset
-    is divided into as many candidate domains as the part has, with the
-    same `cluster_method`; its tree is built in the same way, and the
-    statistic of its top split is computed. Because the simulated data
-    go through the same clustering and the same tree building as the
-    real data, the comparison accounts for the separation that
-    clustering finds even in data with only one domain.
+4.  **The null distribution.** To judge whether the observed cluster
+    index is small, SigDoTS draws null replicates for the spots of the
+    node from the single-domain null model (step 5). Each null replicate
+    is divided into as many candidate domains as descend from the node,
+    with the same `cluster_method`; its tree is built in the same way,
+    and the cluster index of its root split is computed. Because the
+    null replicates go through the same domain-detection method and the
+    same tree building as the data, the comparison accounts for the
+    post-selection bias: the separation that domain detection finds even
+    in data with only one domain.
 
-5.  **The single-domain model.** In the model, every spot of the part
-    has the same mean expression, and the noise is correlated both
+5.  **The single-domain null model.** In the model, every spot of the
+    node has the same mean expression, and the noise is correlated both
     between genes and between nearby spots.
 
-    - The spatial correlation is described by two numbers estimated from
-      the part's own data: `eta`, the share of the noise variance that
-      is spatially correlated (from `eta_min` to 1), and `ell`, the
-      distance over which the correlation reaches (Matérn 3/2
-      correlation function, in spot spacings).
+    - The spatial covariance is specified in advance from the spatial
+      coordinates, not fitted to the expression values: a Matérn-3/2
+      kernel of the distance between two spots, whose length scale is
+      the median distance from a spot of the node to its fifth-nearest
+      neighbor in the node (`ell_neighbor` of
+      [`sigdots_control()`](sigdots_control.md)). The correlation
+      therefore spans the adjacent spots only (it is 0.48 between
+      adjacent spots of a Visium array). Within one section, spatial
+      correlation over a longer range and a difference between domains
+      cannot be attributed to either source (spatial confounding), so
+      the range has to be stated in advance; variation over a longer
+      range is treated as a difference between domains.
 
-    - They are estimated from pairs of spots in the same candidate
-      domain, so that differences between candidate domains are not
-      taken for spatial correlation: after the mean of each candidate
-      domain is removed, the correlation between such pairs at each
-      distance is matched to the correlation the model predicts
-      (`plot(fit, type = "correlogram")` shows both).
-
-    - The correlation between genes is then estimated from the data,
-      with the candidate-domain means and the fitted spatial correlation
-      removed, as a few strong components (at most `r_cap`) plus
+    - The gene–gene covariance is estimated from the data of the node,
+      with the node's mean and the specified spatial covariance removed,
+      as a spiked covariance model: a few spikes (at most `r_cap`) plus
       independent noise of equal variance.
 
-    - Simulating from the model needs a factor of the spatial covariance
-      matrix of the part's spots, computed exactly or with the Vecchia
-      approximation (`spatial_method`).
+    - Drawing from the model needs a factor of the spatial covariance
+      matrix of the node's spots, from the full-matrix computation or
+      the Vecchia approximation (`spatial_method`).
 
 6.  **The decision.** The p-value (`pvalue_method`) is compared with the
-    level of the test, `alpha * (m - 1) / (n - 1)` for a part of m of
-    the n spots. If it is at most the level, the split is kept and both
-    sides are tested in turn; otherwise the part is a domain. With these
-    levels, the probability that any kept split is false (the
-    family-wise error rate) is at most `alpha` (the scheme of Kimes et
-    al., 2017).
+    node-specific threshold `alpha * (m - 1) / (n - 1)` for a node of m
+    of the n spots. If it is at most the threshold, the test rejects the
+    single-domain null: the two child regions are retained and each is
+    tested in turn. Otherwise they are merged and the node is a retained
+    domain; a merge means only that the test did not reject at the
+    node's threshold, which is smaller for smaller nodes, so merged
+    candidate domains may still differ. With this hierarchical
+    adjustment, the family-wise error rate (the probability of rejecting
+    at least one true single-domain null) is at most `alpha` when the
+    p-values are valid (the scheme of Kimes et al., 2017).
 
-7.  **Parts that are not tested.** A part with fewer than
-    `min_node_size` spots, a part whose split would leave fewer than
-    `min_child_size` spots on a side, and a single candidate domain are
-    domains without a test. A part where the spatial parameters cannot
-    be estimated (too few pairs of spots in the same candidate domain)
-    is left untested together with everything below it, and its spots
-    get no domain (`NA`); `sigdots()` warns. Where the spots of a part
-    fall into separate pieces on the nearest-neighbour graph, the pieces
-    are joined by their closest spots before the trees are built (see
-    [`summary.sigdots()`](summary.sigdots.md)).
+7.  **Nodes that are not tested.** A node with fewer than
+    `min_node_size` spots (the minimum node size), a node whose
+    candidate split would leave fewer than `min_child_size` spots in a
+    child region (the minimum child size), and a single candidate domain
+    are retained domains without a test. If the initial candidate
+    domains cannot all be joined along the nearest-neighbor links
+    because the spots form separate pieces (tissue in several parts),
+    the pieces are joined by their closest spots before the tree is
+    built (see [`summary.sigdots()`](summary.sigdots.md)).
 
-8.  **Simulated datasets with a too-small split.** The data's split is
-    tested only when both of its sides have at least `min_child_size`
-    spots, so the same is asked of every simulated dataset: one whose
-    top split leaves fewer spots on a side is replaced by the next one
-    in seed order and is not counted, and the test still uses its number
-    of simulated datasets
-    ([`summary()`](https://rdrr.io/r/base/summary.html) lists how many
-    were replaced). If the replaced ones outnumber the valid ones, the
-    part is left untested together with everything below it, and its
-    spots get no domain (`NA`); `sigdots()` warns.
+8.  **Invalid null replicates.** A null replicate is valid when the
+    domain-detection pipeline gives a testable root split on it. It is
+    invalid when its candidate domains are not all spatially connected
+    along the nearest-neighbor links, when a child region of its root
+    split has fewer than `min_child_size` spots, or when the pipeline
+    fails on it in another way. An invalid one is discarded, and the
+    next one in seed order is drawn as a replacement, up to
+    `max(20, ceiling(B / 4))` additional draws for a Monte Carlo test
+    that uses up to `B` valid ones (with the normal-adaptive
+    approximation, a test draws at most `normal_n_refine`, or `B_max` if
+    larger, in all). If that limit is reached, the p-value is computed
+    from the valid ones and the test rejects only if it is at most the
+    threshold; if none is valid, the node is a retained domain without a
+    test. [`summary()`](https://rdrr.io/r/base/summary.html) lists how
+    many were invalid and why. When `cluster_method` is BANKSY or
+    BayesSpace and the method fails on a null replicate, k-means takes
+    its place there (`kmeans_fallback` of
+    [`sigdots_control()`](sigdots_control.md)).
 
 ## Choosing K0
 
@@ -488,54 +501,56 @@ these components:
 enough that every candidate domain lies inside one true domain, because
 a candidate domain that straddles two true domains can never be split.
 About twice the expected number of domains is a reasonable start. A very
-large `K0` makes the lower parts of the tree small: the spatial
-parameters need about 80 or more spots in a part (on a regular grid of
-spots), and small parts have small levels, so a Monte Carlo test there
-needs many simulated datasets to keep a split.
+large `K0` makes the lower nodes of the tree small, and small nodes have
+small thresholds, so a Monte Carlo test there needs many null replicates
+to reject.
 
 ## Run time and memory
 
-Measured on simulated data with 2,000 genes and three domains (`K0 = 5`,
-exact computation, 10 cores; peak memory of the whole run): 900 spots,
-32 seconds and 3.5 GiB; 2,500 spots, 4.3 minutes and 6.1 GiB; 10,000
-spots, 18 minutes and 19.8 GiB. With the default Vecchia approximation,
-2,500 spots took a median of 4.0 minutes (three domains) and 1.4 minutes
-(one domain) on 10 cores. Beyond about 20,000 spots use the Vecchia
-approximation: the exact computation at 50,176 spots took 12 hours and
-206 GiB. The estimation of the spatial parameters computes the distances
-between all pairs of spots of the part being tested, so its memory grows
-with the square of the number of spots whatever `spatial_method` is: one
-estimation with 200 genes on a part of 10,000 spots used 2.1 GiB, of
-19,881 spots 7.4 GiB, and of 40,000 spots 29 GiB.
+Almost all of the time goes into the null replicates, on each of which
+the domain-detection method is rerun as on the data; a test uses up to
+`B_max` of them, or more where its threshold requires it. Measured with
+BANKSY candidate domains (`K0 = 15`) on one core, as time per null
+replicate and peak memory of the R process, by the number of spots or
+cells in the node being tested: 1,189, 1.3 seconds and at most 2.6 GiB;
+3,784, 5.5 seconds and at most 3.3 GiB; 13,690, 30 seconds and at most
+14.6 GiB; 25,343 (Vecchia approximation), 45 seconds and at most 10.3
+GiB; 365,416 (a whole Xenium section, Vecchia approximation), 10.1
+minutes and 92 GiB. Every core holds its own copy of the data, so choose
+`n_cores` by the memory available; on the 25,343-cell node, 4 cores were
+2.9 times as fast as one, 8 cores 4.4 times and 16 cores 6.1 times.
+`pvalue_method = "normal_adaptive"` reduces the number of null
+replicates of the lower tests of a large tree.
 
 ## Warnings at the end of a run
 
-- *The spatial parameters could not be estimated at ... part(s) of the
-  tree*: a part has too few spots for the estimation; it is marked
-  `[!] NOT TESTED` and its spots get no domain (`NA`). A smaller `K0`
-  makes the parts larger.
+- *No null replicate gave a testable split at ... node(s) of the tree*:
+  the node is reported as a retained domain without a test; the message
+  gives the reasons.
 
-- *The simulated datasets whose top split left fewer than min_child_size
-  spots on a side outnumbered the valid ones*: the part is marked
-  `[!] NOT TESTED` and its spots get no domain (`NA`). This happens
-  where the spots of a part lie in many small separate pieces; see
-  [`vignette("faq")`](../articles/faq.md).
+- *The limit on additional draws was reached at ... test(s)*: many null
+  replicates were invalid there, and the p-value comes from fewer valid
+  ones than planned. This happens where the spots of a node lie in many
+  small separate pieces; see [`vignette("faq")`](../articles/faq.md).
 
-- *The estimated spatial range ell is at the upper end of its allowed
-  range*: the true range may be longer, which can make splits easier to
-  keep; rerun with a wider `ell_range` in
-  [`sigdots_control()`](sigdots_control.md).
+- *cluster_method = ... failed on some null replicates, and k-means took
+  its place there*: the domain-detection method failed there.
 
-- *The test would need more than B_cap simulated datasets*: raise
-  `B_cap` in [`sigdots_control()`](sigdots_control.md), or accept that
-  part as a domain.
+- *At ... node(s) of the tree the test would need more than B_cap = ...
+  null replicates*: raise `B_cap` in
+  [`sigdots_control()`](sigdots_control.md), or accept that node as a
+  retained domain.
+
+- *The initial candidate domains could not all be joined along the ...
+  links*: the spots form separate pieces, which were joined by their
+  closest spots to build the tree; see
+  [`summary.sigdots()`](summary.sigdots.md).
 
 Before computing anything, `sigdots()` checks its input and stops with a
 message that names the argument at fault (for example, when `x` has as
-many columns as `coords` has rows, it suggests `t(x)`). A simulated
-dataset that fails also stops the run, rather than being dropped (one
-whose top split is too small has not failed: it is replaced, as
-described above). Every message is explained in
+many columns as `coords` has rows, it suggests `t(x)`). A failure of the
+domain-detection method on the observed data stops the run. The warnings
+and the common errors are explained in
 [`vignette("faq")`](../articles/faq.md).
 
 ## References
@@ -577,110 +592,110 @@ with figures.
 
 ``` r
 # \donttest{
-# about 20 seconds on one core
-fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5)
-#> SigDoTS: 900 spots, 200 genes; 5 candidate domains; testing from the top of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (19 simulated datasets) [9 s]
-#>   test at node 7 (300 spots, 2 candidate domains): no split (10 simulated datasets) [2 s]
-#>   test at node 8 (600 spots, 3 candidate domains): split (30 simulated datasets) [6 s]
-#>   test at node 6 (300 spots, 2 candidate domains): no split (15 simulated datasets) [2 s]
+# k-means candidate domains need no other package; about 25 seconds on one core
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
+#> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
+#>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [29 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [18 s]
+#>   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]
+#>   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]
 fit
 #> SigDoTS: 900 spots, 200 genes
-#> Number of domains: 3   (spots per domain: 300, 300, 300)
+#> Retained domains: 3   (spots per domain: 300, 300, 300)
 #> 
-#> Split tree ([node] spots, candidate domains: decision):
+#> Testing tree ([node] spots, candidate domains: decision):
 #> [9] 900 spots, candidate domains 1,2,3,4,5: split
-#> ├── [7] 300 spots, candidate domains 2,3: no split   => DOMAIN 1
-#> │   ├── candidate domain 2  109 spots
-#> │   └── candidate domain 3  191 spots
-#> └── [8] 600 spots, candidate domains 1,4,5: split
-#>     ├── [4] 300 spots, candidate domain 4   => DOMAIN 2
-#>     └── [6] 300 spots, candidate domains 1,5: no split   => DOMAIN 3
-#>         ├── candidate domain 1  103 spots
-#>         └── candidate domain 5  197 spots
+#> ├── [5] 300 spots, candidate domain 5   => DOMAIN 1
+#> └── [8] 600 spots, candidate domains 1,2,3,4: split
+#>     ├── [6] 300 spots, candidate domains 3,4: no split   => DOMAIN 2
+#>     │   ├── candidate domain 3  94 spots
+#>     │   └── candidate domain 4  206 spots
+#>     └── [7] 300 spots, candidate domains 1,2: no split   => DOMAIN 3
+#>         ├── candidate domain 1  153 spots
+#>         └── candidate domain 2  147 spots
 #> 
 #> Use summary() for the tests.
 summary(fit)
-#> SigDoTS 0.2.5.10
+#> SigDoTS 0.3.0
 #> Data:     900 spots x 200 genes
-#> Start:    k-means on 15 principal components; 5 candidate domains
-#> Spatial:  Vecchia approximation (60 neighbours)
-#> Level:    0.05 for the whole tree
+#> Start:    k-means on 30 principal components; 5 initial candidate domains
+#> Spatial:  full-matrix computation up to 16 GiB per test, Vecchia approximation (60 neighbors) above
+#> Alpha:    0.05 (overall error level)
 #> P-values: Monte Carlo
 #> 
-#> Number of domains: 3   (spots per domain: 300, 300, 300)
+#> Retained domains: 3   (spots per domain: 300, 300, 300)
 #> 
-#> Split tree:
+#> Testing tree:
 #> [9] 900 spots, candidate domains 1,2,3,4,5: split
-#> ├── [7] 300 spots, candidate domains 2,3: no split   => DOMAIN 1
-#> │   ├── candidate domain 2  109 spots
-#> │   └── candidate domain 3  191 spots
-#> └── [8] 600 spots, candidate domains 1,4,5: split
-#>     ├── [4] 300 spots, candidate domain 4   => DOMAIN 2
-#>     └── [6] 300 spots, candidate domains 1,5: no split   => DOMAIN 3
-#>         ├── candidate domain 1  103 spots
-#>         └── candidate domain 5  197 spots
+#> ├── [5] 300 spots, candidate domain 5   => DOMAIN 1
+#> └── [8] 600 spots, candidate domains 1,2,3,4: split
+#>     ├── [6] 300 spots, candidate domains 3,4: no split   => DOMAIN 2
+#>     │   ├── candidate domain 3  94 spots
+#>     │   └── candidate domain 4  206 spots
+#>     └── [7] 300 spots, candidate domains 1,2: no split   => DOMAIN 3
+#>         ├── candidate domain 1  153 spots
+#>         └── candidate domain 2  147 spots
 #> 
-#> Tests, from the top:
-#>  test spots statistic null_used      p  level decision
-#>   [9]   900     0.718        19 0.0500 0.0500    split
-#>   [7]   300     0.935        10 0.2727 0.0166 no split
-#>   [8]   600     0.903        30 0.0323 0.0333    split
-#>   [6]   300     0.946        15 0.1250 0.0166 no split
+#> Tests, from the root:
+#>  test spots    CI null_used      p threshold decision
+#>   [9]   900 0.725       115 0.0086    0.0500    split
+#>   [8]   600 0.914       117 0.0085    0.0333    split
+#>   [6]   300 0.959        20 0.4762    0.0166 no split
+#>   [7]   300 0.959        20 0.4286    0.0166 no split
 table(domain = domains(fit)$domain, true_region = sigdots_example$region)
 #>       true_region
 #> domain   1   2   3
 #>      1   0   0 300
-#>      2   0 300   0
-#>      3 300   0   0
+#>      2 300   0   0
+#>      3   0 300   0
 plot(fit)
 
 plot(fit, type = "tree")
 
 
-# more simulated datasets per test (finer p-values), on 2 cores
-fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5,
-                B_min = 50, B_max = 50, n_cores = 2)
-#> SigDoTS: 900 spots, 200 genes; 5 candidate domains; testing from the top of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (50 simulated datasets) [40 s]
-#>   test at node 7 (300 spots, 2 candidate domains): no split (50 simulated datasets) [18 s]
-#>   test at node 8 (600 spots, 3 candidate domains): split (50 simulated datasets) [25 s]
-#>   test at node 6 (300 spots, 2 candidate domains): no split (50 simulated datasets) [18 s]
+# fewer null replicates per test, on 2 cores
+fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+                B_min = 10, B_max = 50, n_cores = 2)
+#> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
+#>   test at node 9 (900 spots, 5 candidate domains): split (49 null replicates) [43 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (50 null replicates) [39 s]
+#>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [5 s]
+#>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [6 s]
 
-# the normal approximation of the p-value
-fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5,
+# the normal-adaptive approximation of the p-value
+fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
                 pvalue_method = "normal_adaptive")
-#> SigDoTS: 900 spots, 200 genes; 5 candidate domains; testing from the top of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (10 simulated datasets) [7 s]
-#>   test at node 7 (300 spots, 2 candidate domains): no split (50 simulated datasets) [4 s]
-#>   test at node 8 (600 spots, 3 candidate domains): split (10 simulated datasets) [4 s]
-#>   test at node 6 (300 spots, 2 candidate domains): no split (50 simulated datasets) [4 s]
+#> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
+#>   test at node 9 (900 spots, 5 candidate domains): split (10 null replicates) [3 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (10 null replicates) [2 s]
+#>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [1 s]
+#>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [1 s]
 summary(fit3)
-#> SigDoTS 0.2.5.10
+#> SigDoTS 0.3.0
 #> Data:     900 spots x 200 genes
-#> Start:    k-means on 15 principal components; 5 candidate domains
-#> Spatial:  Vecchia approximation (60 neighbours)
-#> Level:    0.05 for the whole tree
-#> P-values: normal approximation (10 simulated datasets per test, 50 when p is near the level)
+#> Start:    k-means on 30 principal components; 5 initial candidate domains
+#> Spatial:  full-matrix computation up to 16 GiB per test, Vecchia approximation (60 neighbors) above
+#> Alpha:    0.05 (overall error level)
+#> P-values: normal-adaptive approximation (10 null replicates per test, 50 when p is near the threshold)
 #> 
-#> Number of domains: 3   (spots per domain: 300, 300, 300)
+#> Retained domains: 3   (spots per domain: 300, 300, 300)
 #> 
-#> Split tree:
+#> Testing tree:
 #> [9] 900 spots, candidate domains 1,2,3,4,5: split
-#> ├── [7] 300 spots, candidate domains 2,3: no split   => DOMAIN 1
-#> │   ├── candidate domain 2  109 spots
-#> │   └── candidate domain 3  191 spots
-#> └── [8] 600 spots, candidate domains 1,4,5: split
-#>     ├── [4] 300 spots, candidate domain 4   => DOMAIN 2
-#>     └── [6] 300 spots, candidate domains 1,5: no split   => DOMAIN 3
-#>         ├── candidate domain 1  103 spots
-#>         └── candidate domain 5  197 spots
+#> ├── [5] 300 spots, candidate domain 5   => DOMAIN 1
+#> └── [8] 600 spots, candidate domains 1,2,3,4: split
+#>     ├── [6] 300 spots, candidate domains 3,4: no split   => DOMAIN 2
+#>     │   ├── candidate domain 3  94 spots
+#>     │   └── candidate domain 4  206 spots
+#>     └── [7] 300 spots, candidate domains 1,2: no split   => DOMAIN 3
+#>         ├── candidate domain 1  153 spots
+#>         └── candidate domain 2  147 spots
 #> 
-#> Tests, from the top:
-#>  test spots statistic null_used       p  level decision
-#>   [9]   900     0.718        10 0.0e+00 0.0500    split
-#>   [7]   300     0.935        50  0.0284 0.0166 no split
-#>   [8]   600     0.903        10 1.0e-83 0.0333    split
-#>   [6]   300     0.946        50  0.2449 0.0166 no split
+#> Tests, from the root:
+#>  test spots    CI null_used        p threshold decision
+#>   [9]   900 0.725        10 3.4e-294    0.0500    split
+#>   [8]   600 0.914        10  0.0e+00    0.0333    split
+#>   [6]   300 0.959        10   0.4591    0.0166 no split
+#>   [7]   300 0.959        10   0.5436    0.0166 no split
 # }
 ```

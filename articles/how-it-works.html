@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">SigDoTS</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.5.10</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -38,7 +38,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-tutorials" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Tutorials</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-tutorials">
 <li><a class="dropdown-item" href="../articles/SigDoTS.html">Getting started (simulated data)</a></li>
-    <li><a class="dropdown-item" href="../articles/dlpfc.html">Real data application (human cortex, Visium)</a></li>
+    <li><a class="dropdown-item" href="../articles/dlpfc.html">Real data application (human DLPFC, Visium)</a></li>
     <li><a class="dropdown-item" href="../articles/own-data.html">Using SigDoTS on your own data</a></li>
     <li><a class="dropdown-item" href="../articles/faq.html">Troubleshooting and FAQ</a></li>
   </ul>
@@ -79,168 +79,186 @@ evaluation are in the SigDoTS paper (in preparation).</p>
 <div class="section level2">
 <h2 id="the-question">The question<a class="anchor" aria-label="anchor" href="#the-question"></a>
 </h2>
-<p><img src="figures/workflow_problems.svg" class="r-plt" alt="Two problems: a domain-detection method with K0 &gt; 1 divides data with no domains into candidate domains; a naive test of the candidate domains gives p-values that are far too small" width="100%"></p>
-<p><em>Figure 1a-b of the paper. Left: data simulated with no domains at
-all, divided into two candidate domains by three domain-detection
-methods. Right: testing those two candidates as if they had been fixed
-in advance gives p &lt; 10^-300 for a difference that does not
-exist.</em></p>
-<p>A domain-detection method divides the spots of a tissue section into
-groups. SigDoTS asks, for each division it considers: <strong>could the
-two sides come from one single domain?</strong> A <em>domain</em> here
-is a set of spots that share one mean expression profile; the spots may
-still vary around that mean, with genes correlated with each other and
-nearby spots correlated with each other. The test has to account for one
-difficulty: the two sides were found by clustering the same data, and
-clustering always finds some separation, even in data with no domains at
-all.</p>
+<p><img src="figures/workflow_problems.svg" class="r-plt" alt="Two problems: a domain-detection method with K0 &gt; 1 divides data simulated under the global null (a single domain throughout) into candidate domains; a naive test of the candidate domains gives anti-conservative p-values" width="100%"></p>
+<p><em>Figure 1a-b of the paper. Left: data simulated under the global
+null (a single domain throughout), divided into two candidate domains by
+three domain-detection methods. Right: testing those two candidate
+domains as if they had been prespecified gives p &lt; 10^-300 for a
+difference in mean expression that does not exist (an anti-conservative
+p-value).</em></p>
+<p>A domain-detection method divides the spatial units of a tissue
+section (spots, cells or bins; “spots” below) into candidate domains.
+For each candidate split it considers, SigDoTS tests the single-domain
+null hypothesis: <strong>could the two child regions come from one
+single domain?</strong> A <em>domain</em> here is a set of spots that
+share one mean expression vector; the spots may still vary around that
+mean, with gene–gene covariance and spatial correlation between nearby
+spots. The test has to account for one difficulty: the two child regions
+were detected from the same data, and a domain-detection method returns
+separated candidate domains even when the data come from a single
+domain; a test that ignores this detection step is subject to
+post-selection bias.</p>
 <p><img src="figures/workflow_steps.svg" class="r-plt" alt="The three steps of SigDoTS" width="100%"></p>
 <p><em>Figure 1c of the paper: the three steps described below.</em></p>
 </div>
 <div class="section level2">
-<h2 id="step-1-candidate-domains">Step 1: candidate domains<a class="anchor" aria-label="anchor" href="#step-1-candidate-domains"></a>
+<h2 id="step-1-initial-candidate-domains">Step 1: initial candidate domains<a class="anchor" aria-label="anchor" href="#step-1-initial-candidate-domains"></a>
 </h2>
-<p>The spots are divided into <code>K0</code> candidate domains: by
-default k-means on the first 15 principal components of <code>x</code>
-(or BayesSpace, BANKSY, or labels you supply). <code>K0</code> is chosen
-larger than the number of domains expected, so that each candidate
-domain lies inside one domain.</p>
+<p>The upstream domain-detection method divides the spots into
+<code>K0</code> initial candidate domains: by default BANKSY (or k-means
+on the first 30 principal components of <code>x</code>, BayesSpace, or
+labels you supply). <code>K0</code> is chosen larger than the number of
+domains expected (an oversegmentation), so that each candidate domain
+lies inside one domain.</p>
 </div>
 <div class="section level2">
-<h2 id="step-2-the-tree-of-candidate-domains">Step 2: the tree of candidate domains<a class="anchor" aria-label="anchor" href="#step-2-the-tree-of-candidate-domains"></a>
+<h2 id="step-2-a-spatially-constrained-hierarchy">Step 2: a spatially constrained hierarchy<a class="anchor" aria-label="anchor" href="#step-2-a-spatially-constrained-hierarchy"></a>
 </h2>
-<p>Two candidate domains <em>touch</em> when some of their spots are
-among each other’s 6 nearest neighbours (small pieces of a candidate
-domain that are cut off from the rest of it, under 1% of its spots, are
-ignored here). Starting from the candidate domains, the two touching
-ones whose merge increases the within-group sum of squares least (Ward’s
-criterion, computed on the group means in the first 15 principal
-components) are merged, and this is repeated until one candidate domain
-is left. The result is a binary tree: its bottom ends are the candidate
-domains, its top is the whole sample, and every inner point
-(<em>node</em>) proposes to split its spots into the spots of its two
-branches.</p>
+<p>Two candidate domains are <em>adjacent</em> when some of their spots
+are among each other’s 6 nearest neighbors (small pieces of a candidate
+domain that are cut off from the rest of it, under 5% of its spots, are
+ignored here). Starting from the candidate domains, the two adjacent
+groups whose merge increases the within-group sum of squares least (Ward
+linkage, computed on the group means in the first 30 principal
+components) are merged, and this is repeated until one group is left.
+The result is a binary tree: its leaves are the initial candidate
+domains, its root is the whole analyzed region, and every internal
+<em>node</em> defines a candidate split of its spots into its two child
+regions.</p>
 </div>
 <div class="section level2">
-<h2 id="step-3-testing-a-split">Step 3: testing a split<a class="anchor" aria-label="anchor" href="#step-3-testing-a-split"></a>
+<h2 id="step-3-the-two-domain-test-at-a-node">Step 3: the two-domain test at a node<a class="anchor" aria-label="anchor" href="#step-3-the-two-domain-test-at-a-node"></a>
 </h2>
-<p><img src="figures/workflow_node_test.svg" class="r-plt" alt="The test at one node: the observed split and its cluster index; the single-domain model fitted to the node; simulated datasets, each clustered the same way; the null distribution of the cluster index and the observed value" width="100%"></p>
+<p><img src="figures/workflow_node_test.svg" class="r-plt" alt="The test at one node: the observed candidate split and its cluster index; the single-domain null model fitted to the node; null replicates, each divided by the same domain-detection method; the null distribution of the cluster index and the observed value" width="100%"></p>
 <p><em>The test at one node (the inset of Figure 1 of the paper). Top:
-the candidate split at the node and its cluster index. Bottom: datasets
-simulated from the single-domain model fitted to the node, each divided
-into K_v candidate domains with the same pipeline, give the null
-distribution of the cluster index; the observed value is compared with
-it.</em></p>
-<p>At a node with m spots, made of K_v candidate domains:</p>
+the candidate split at the node and its cluster index. Bottom: null
+replicates drawn from the single-domain null model fitted to the node,
+each divided into K_v candidate domains with the same pipeline, give the
+null distribution of the cluster index; the observed value is compared
+with it.</em></p>
+<p>At a node with m spots and K_v initial candidate domains descending
+from it:</p>
 <ol style="list-style-type: decimal">
 <li>
-<strong>The statistic.</strong> The within-group sum of squares of
-the proposed split divided by the total sum of squares, over all genes.
-It lies between 0 and 1; smaller means a clearer split.</li>
+<strong>The cluster index.</strong> The within-region sum of squares
+of the two child regions of the candidate split divided by the total sum
+of squares, over all genes. It lies between 0 and 1; smaller values
+indicate greater separation.</li>
 <li>
-<strong>A model with one domain.</strong> A matrix-normal model is
-fitted to the node’s m spots: every spot has the same mean expression
-(the node’s gene means), and the deviations from that mean are
-correlated across genes and across space.
+<strong>The single-domain null model.</strong> A matrix-normal model
+is fitted to the node’s m spots: every spot has the same mean expression
+vector (estimated by the node’s gene means), and the deviations from
+that mean are correlated across space (spatial covariance) and across
+genes (gene–gene covariance).
 <ul>
 <li>
 <em>Across space</em>, the correlation of two spots at distance d is
-<code>eta * k(d / ell)</code> (and 1 for a spot with itself), where k is
-the Matérn 3/2 correlation, <code>eta</code> (between 0.01 and 1) is the
-share of the noise variance that is spatially correlated, and
-<code>ell</code> is how far the correlation reaches. <code>eta</code>
-and <code>ell</code> are estimated from pairs of spots <strong>in the
-same candidate domain</strong>: for pairs grouped by distance, the
-correlation of their expression (after removing each candidate domain’s
-mean, and averaged over genes) is matched to what the model predicts.
-Using pairs within candidate domains keeps differences between them out
-of the estimate.</li>
+<code>k(d / ell)</code>, where k is the Matérn-3/2 kernel and
+<code>ell</code>, the length scale, sets the distance over which
+expression within one domain remains spatially correlated.
+<code>ell</code> is <strong>specified in advance from the spatial
+coordinates, not estimated from the expression values</strong>: it is
+the median distance from a spot of the node to its fifth-nearest
+neighbor in the node. The correlation therefore spans the adjacent spots
+only (it is 0.48 between adjacent spots of a Visium array) and is nearly
+gone a few spots away. The reason is that, within one tissue section,
+spatial correlation over distances comparable to the size of the regions
+also produces differences in mean expression between them, and such a
+difference cannot be attributed to either source (spatial confounding).
+The range of within-domain spatial correlation therefore has to be
+stated before the test: spatial correlation that extends beyond this
+range is treated as a difference between domains.</li>
 <li>
-<em>Across genes</em>, the covariance is a few strong directions (at
-most 30) plus equal noise on all genes, estimated after the spatial
-correlation is taken out and each candidate domain’s mean is
+<em>Across genes</em>, the gene–gene covariance follows a spiked
+covariance model: a few strong directions (spikes; at most 30) plus a
+common variance in all other directions, estimated from the node’s data
+after the node’s mean and the specified spatial correlation are
 removed.</li>
 </ul>
 </li>
 <li>
-<strong>Simulated datasets.</strong> Datasets are drawn from this
-one-domain model. Each one goes through the same procedure as the data:
-it is clustered into K_v candidate domains with the same method, its own
-tree is built, and the statistic of its top split is computed. These
-statistics show how clear a split clustering produces when there is only
-one domain.</li>
+<strong>Null replicates.</strong> Null replicates are drawn from
+this fitted single-domain null model. Each one goes through the same
+procedure as the data: the same domain-detection method divides it into
+K_v candidate domains, its own tree is built, and the cluster index of
+its root split is computed. These cluster indices form the null
+distribution: how separated a split the pipeline produces when there is
+only one domain.</li>
 <li>
-<strong>The p-value</strong> is <code>(1 + c) / (1 + B)</code>,
-where B is the number of simulated datasets and c how many of them gave
-a statistic at most the observed one. With
-<code>pvalue_method = "normal_adaptive"</code> it is instead read from a
-normal distribution with the mean and standard deviation of the
-simulated statistics; each test then uses 10 simulated datasets, or 50
-when this first p-value is within a factor of 10 of the test’s
-level.</li>
+<strong>The Monte Carlo p-value</strong> is
+<code>(1 + c) / (1 + B)</code>, where B is the number of null replicates
+and c how many of them gave a cluster index at most the observed one.
+With <code>pvalue_method = "normal_adaptive"</code> (the normal-adaptive
+approximation) it is instead read from a normal distribution with the
+mean and standard deviation of the null cluster indices; each test then
+uses 10 null replicates, or 50 when this first p-value is within a
+factor of 10 of the node-specific threshold.</li>
 </ol>
 </div>
 <div class="section level2">
-<h2 id="step-4-from-the-top-down-with-error-control">Step 4: from the top down, with error control<a class="anchor" aria-label="anchor" href="#step-4-from-the-top-down-with-error-control"></a>
+<h2 id="step-4-hierarchical-testing-from-the-root-downward">Step 4: hierarchical testing from the root downward<a class="anchor" aria-label="anchor" href="#step-4-hierarchical-testing-from-the-root-downward"></a>
 </h2>
-<p>The first test is on all n spots. If it is significant, both branches
-are tested in turn; if not, the node is a domain and nothing below it is
-tested. A test on m spots uses the level
-<code>alpha * (m - 1) / (n - 1)</code>; with this sequence of levels the
-probability of making any false split anywhere in the tree is at most
-<code>alpha</code> (the scheme of Kimes, Liu, Hayes and Marron,
-<em>Biometrics</em> 2017, for hierarchical clustering). A single
-candidate domain is never tested.</p>
-<p><strong>Number of simulated datasets.</strong> Each test starts with
-<code>B_min = 10</code> and is allowed <code>B_max = 10</code>, raised
-for that test to <code>ceiling(1 / level) - 1</code> when this is
-larger, so that the p-value can reach the level. Simulation stops as
-soon as the decision cannot change: when even the most favourable
-remaining outcomes could not make the test significant, or when the test
-is already certain to be significant. A test on a small part of a large
-sample has a small level and therefore needs many simulated datasets to
-keep a split (237 for a part of 308 of the 3,639 spots in the real-data
-tutorial); the normal approximation needs 10 or 50 at any level, which
-makes it much faster for such trees.</p>
+<p>The first test is at the root, on all n spots. If it rejects the
+single-domain null, the two child regions are retained and both child
+nodes are tested in turn; if not, the candidate domains of the node are
+merged into one retained domain and nothing below it is tested. A test
+on m spots uses the node-specific threshold
+<code>alpha * (m - 1) / (n - 1)</code> (hierarchical adjustment); when
+the p-values at the nodes are valid, these thresholds control the
+family-wise error rate, the probability of rejecting at least one true
+single-domain null anywhere in the tree, at <code>alpha</code> (the
+scheme of Kimes, Liu, Hayes and Marron, <em>Biometrics</em> 2017, for
+hierarchical clustering). A single candidate domain (a leaf) is never
+tested.</p>
+<p><strong>Number of null replicates.</strong> Each test starts with
+<code>B_min = 20</code> and is allowed <code>B_max = 120</code>, raised
+for that test to <code>ceiling(1 / threshold) - 1</code> when this is
+larger, so that the p-value can reach the threshold. Sampling stops as
+soon as the decision cannot change: when even the most favorable
+remaining outcomes could not make the test reject, or when the test is
+already certain to reject. A test on a small node of a large sample has
+a small threshold and therefore needs many null replicates to retain a
+split; the normal-adaptive approximation needs 10 or 50 at any
+threshold, which makes it much faster for such trees.</p>
 </div>
 <div class="section level2">
 <h2 id="computation">Computation<a class="anchor" aria-label="anchor" href="#computation"></a>
 </h2>
 <ul>
 <li>
-<strong>Spatial correlation.</strong> Simulating from the model
-needs the m x m spatial correlation matrix. By default SigDoTS uses the
-Vecchia approximation (each spot conditioned on 60 neighbours), whose
-cost grows roughly linearly with m;
-<code>spatial_method = "exact"</code> uses the exact matrix.</li>
+<strong>Spatial covariance: full-matrix computation or Vecchia
+approximation.</strong> Drawing null replicates needs a factor of the m
+x m spatial covariance matrix. SigDoTS uses the full-matrix computation
+when a test’s estimated peak memory is at most 16 GiB (up to about
+19,800 spots in the node) and the Vecchia approximation (each spot
+conditioned on 60 neighbors), whose cost grows roughly linearly with m,
+above; <code>spatial_method</code> can force either.</li>
 <li>
-<strong>Random numbers.</strong> Each test, and each of its
-simulated datasets, has its own seed derived from <code>seed</code>, so
-results do not depend on the number of cores.</li>
+<strong>Random numbers.</strong> Each test, and each of its null
+replicates, has its own seed derived from <code>seed</code>, so results
+do not depend on the number of cores.</li>
 <li>
-<strong>Parts that are not tested.</strong> A part with fewer than
-20 spots, or whose split leaves a side with fewer than 8 spots, is not
-tested and is reported as one domain. A part where the spatial
-parameters cannot be estimated (too few pairs of spots in the same
-candidate domain: at least 4 distance bins with 200 pairs each are
-needed) is reported as untested, its spots get no domain, and SigDoTS
-warns.</li>
+<strong>Nodes that are not tested.</strong> A node with fewer than
+20 spots (the minimum node size), or whose split leaves a child region
+with fewer than 10 spots (the minimum child size), is not tested and is
+retained as one domain.</li>
 <li>
-<strong>Simulated datasets with a too-small split.</strong> The
-data’s split is tested only when both of its sides have at least 8
-spots, so the same is asked of every simulated dataset: one whose top
-split leaves fewer than 8 spots on a side is replaced by the next one in
-seed order and is not counted; <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> lists the tests
-where this happened. If the replaced ones outnumber the valid ones, the
-part is reported as untested, its spots get no domain, and SigDoTS
-warns.</li>
+<strong>Invalid null replicates.</strong> A null replicate is valid
+only when the domain-detection pipeline gives a testable root split on
+it. It is invalid when its candidate domains are not spatially connected
+(they cannot all be joined along the links between neighboring spots),
+or when a child region of its root split has fewer than 10 spots. An
+invalid replicate is discarded and a replacement is drawn, the next one
+in seed order, up to <code>max(20, ceiling(B / 4))</code> additional
+draws for a test that uses up to B valid replicates. If that limit is
+reached, the p-value is computed from the valid replicates;
+<code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> lists the tests where this happened.</li>
 <li>
-<strong>Separate pieces.</strong> The tree needs the spots of a part
-to be connected on the 6-nearest-neighbour graph. Where they fall into
-pieces (a layer cut by a fold, or spots whose neighbours all belong to
-other candidate domains), the pieces are joined by their closest spots
-before the tree is built, for the data and for every simulated dataset;
-<code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> lists where this happened.</li>
+<strong>Separate pieces.</strong> Candidate domains are merged along
+the links of the 6-nearest-neighbor graph. If the candidate domains of
+the data cannot all be joined because the tissue is in separate pieces,
+the pieces are joined by their closest spots before the tree is built,
+and SigDoTS says so.</li>
 </ul>
 </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>

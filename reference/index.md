@@ -15,7 +15,7 @@ is returned.
 
 ## Prepare the input
 
-[`sigdots()`](../reference/sigdots.md) takes a normalised expression
+[`sigdots()`](../reference/sigdots.md) takes a normalized expression
 matrix with coordinates, a Seurat object or a SpatialExperiment object
 directly. From raw counts,
 [`sigdots_prepare()`](../reference/sigdots_prepare.md) makes the matrix.
@@ -27,14 +27,14 @@ directly. From raw counts,
 
 What [`print()`](https://rdrr.io/r/base/print.html) and
 [`summary()`](https://rdrr.io/r/base/summary.html) show and how to read
-the split tree and the tests table; the domain of every spot as a table
-or written back into your object; the plots.
+the testing tree and the tests table; the retained domain of every spot
+as a table or written back into your object; the plots.
 
 - [`print(`*`<sigdots>`*`)`](summary.sigdots.md)
   [`summary(`*`<sigdots>`*`)`](summary.sigdots.md)
   [`print(`*`<summary.sigdots>`*`)`](summary.sigdots.md) : Print and
-  summarise a SigDoTS result
-- [`domains()`](domains.md) : The domain of every spot
+  summarize a SigDoTS result
+- [`domains()`](domains.md) : The retained domain of every spot
 - [`add_domains()`](add_domains.md) : Add the domains to a Seurat or
   SpatialExperiment object
 - [`plot(`*`<sigdots>`*`)`](plot.sigdots.md) : Plot a SigDoTS result
@@ -47,5 +47,5 @@ or written back into your object; the plots.
 ## Overview
 
 - [`SigDoTS`](SigDoTS-package.md)
-  [`SigDoTS-package`](SigDoTS-package.md) : SigDoTS: significance
-  testing for spatial domains
+  [`SigDoTS-package`](SigDoTS-package.md) : SigDoTS: statistical
+  significance testing for domain detection in spatial transcriptomics

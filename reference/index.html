@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">SigDoTS</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.5.10</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -18,7 +18,7 @@
       <ul class="navbar-nav me-auto"><li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-tutorials" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Tutorials</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-tutorials"><li><a class="dropdown-item" href="../articles/SigDoTS.html">Getting started (simulated data)</a></li>
-    <li><a class="dropdown-item" href="../articles/dlpfc.html">Real data application (human cortex, Visium)</a></li>
+    <li><a class="dropdown-item" href="../articles/dlpfc.html">Real data application (human DLPFC, Visium)</a></li>
     <li><a class="dropdown-item" href="../articles/own-data.html">Using SigDoTS on your own data</a></li>
     <li><a class="dropdown-item" href="../articles/faq.html">Troubleshooting and FAQ</a></li>
   </ul></li>
@@ -64,7 +64,7 @@
       </dl></div><div class="section level2">
       <h2 id="prepare-the-input">Prepare the input<a class="anchor" aria-label="anchor" href="#prepare-the-input"></a></h2>
 
-      <div class="section-desc"><p><code><a href="../reference/sigdots.html">sigdots()</a></code> takes a normalised expression matrix with coordinates, a Seurat object or a SpatialExperiment object directly. From raw counts, <code><a href="../reference/sigdots_prepare.html">sigdots_prepare()</a></code> makes the matrix.</p></div>
+      <div class="section-desc"><p><code><a href="../reference/sigdots.html">sigdots()</a></code> takes a normalized expression matrix with coordinates, a Seurat object or a SpatialExperiment object directly. From raw counts, <code><a href="../reference/sigdots_prepare.html">sigdots_prepare()</a></code> makes the matrix.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -80,7 +80,7 @@
       </dl></div><div class="section level2">
       <h2 id="read-the-result">Read the result<a class="anchor" aria-label="anchor" href="#read-the-result"></a></h2>
 
-      <div class="section-desc"><p>What <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> show and how to read the split tree and the tests table; the domain of every spot as a table or written back into your object; the plots.</p></div>
+      <div class="section-desc"><p>What <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> and <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> show and how to read the testing tree and the tests table; the retained domain of every spot as a table or written back into your object; the plots.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -92,14 +92,14 @@
           <code><a href="summary.sigdots.html">print(<i>&lt;sigdots&gt;</i>)</a></code> <code><a href="summary.sigdots.html">summary(<i>&lt;sigdots&gt;</i>)</a></code> <code><a href="summary.sigdots.html">print(<i>&lt;summary.sigdots&gt;</i>)</a></code>
 
         </dt>
-        <dd>Print and summarise a SigDoTS result</dd>
+        <dd>Print and summarize a SigDoTS result</dd>
 
         <dt>
 
           <code><a href="domains.html">domains()</a></code>
 
         </dt>
-        <dd>The domain of every spot</dd>
+        <dd>The retained domain of every spot</dd>
 
         <dt>
 
@@ -145,7 +145,7 @@
           <code><a href="SigDoTS-package.html">SigDoTS</a></code> <code><a href="SigDoTS-package.html">SigDoTS-package</a></code>
 
         </dt>
-        <dd>SigDoTS: significance testing for spatial domains</dd>
+        <dd>SigDoTS: statistical significance testing for domain detection in spatial transcriptomics</dd>
       </dl></div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
     </nav></aside></div>

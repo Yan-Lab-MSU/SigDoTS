@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>SigDoTS: significance testing for spatial domains • SigDoTS</title>
+<title>SigDoTS: statistical significance testing for domain detection in spatial transcriptomics • SigDoTS</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -15,10 +15,10 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
-<meta property="og:title" content="SigDoTS: significance testing for spatial domains">
-<meta name="description" content="Tests whether the spatial domains found in a spatial transcriptomics sample are supported by the data, with a single-domain null model that keeps the spatial correlation of the noise and the gene-gene covariance.
+<meta property="og:title" content="SigDoTS: statistical significance testing for domain detection in spatial transcriptomics">
+<meta name="description" content="Tests which candidate domains of a spatial domain-detection method to retain and which to merge, using hierarchical testing against a single-domain null model that accounts for gene–gene covariance and spatial dependence, with family-wise error control.
 ">
-<meta property="og:description" content="Tests whether the spatial domains found in a spatial transcriptomics sample are supported by the data, with a single-domain null model that keeps the spatial correlation of the noise and the gene-gene covariance.
+<meta property="og:description" content="Tests which candidate domains of a spatial domain-detection method to retain and which to merge, using hierarchical testing against a single-domain null model that accounts for gene–gene covariance and spatial dependence, with family-wise error control.
 ">
 <meta property="og:image" content="/logo.png">
 </head>
@@ -30,7 +30,7 @@
 
     <a class="navbar-brand me-2" href="index.html">SigDoTS</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.2.5.10</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -43,7 +43,7 @@
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-tutorials" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Tutorials</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-tutorials">
 <li><a class="dropdown-item" href="articles/SigDoTS.html">Getting started (simulated data)</a></li>
-    <li><a class="dropdown-item" href="articles/dlpfc.html">Real data application (human cortex, Visium)</a></li>
+    <li><a class="dropdown-item" href="articles/dlpfc.html">Real data application (human DLPFC, Visium)</a></li>
     <li><a class="dropdown-item" href="articles/own-data.html">Using SigDoTS on your own data</a></li>
     <li><a class="dropdown-item" href="articles/faq.html">Troubleshooting and FAQ</a></li>
   </ul>
@@ -68,11 +68,11 @@
 <!-- badges: start -->
 <!-- When the repository is public: the R-CMD-check badge from .github/workflows/R-CMD-check.yaml. -->
 <!-- badges: end -->
-<p>Domain-detection methods divide a tissue into as many domains as they are asked for. SigDoTS tests which of these domains the data support:</p>
+<p>The number of domains that a domain-detection method returns depends on its input or tuning parameters. SigDoTS tests which of these candidate domains to retain and which to merge:</p>
 <ul>
-<li>It starts from more candidate domains than you expect.</li>
-<li>It arranges them in a tree and tests each split against a single-domain model.</li>
-<li>It keeps a split only if it is significant, with error control over the whole tree.</li>
+<li>It starts from more initial candidate domains than the number of domains you expect.</li>
+<li>It arranges them in a hierarchy and tests each candidate split against the single-domain null hypothesis.</li>
+<li>It retains a split only if the test rejects the single-domain null, with family-wise error control over the whole tree; otherwise it merges the candidate domains below it.</li>
 </ul>
 <p><img src="reference/figures/workflow_steps.svg" alt="The three steps of SigDoTS: initial candidate domains, a spatially constrained hierarchy, and tests from the root downward" width="100%"></p>
 <p><em>The three steps of SigDoTS (Figure 1c of the paper).</em></p>
@@ -81,38 +81,38 @@
 </h2>
 <ul>
 <li>
-<strong>Tests, not thresholds.</strong> Every retained split has passed a test against a single-domain null model that includes within-domain spatial correlation and gene-gene covariance; the family-wise error rate over all tests is controlled at <code>alpha</code> (0.05 by default).</li>
+<strong>A hypothesis test for every retained split.</strong> Every retained split has rejected a single-domain null model that includes spatial correlation between adjacent spots and gene–gene covariance; the family-wise error rate over all tests is controlled at <code>alpha</code> (0.05 by default) when the within-domain spatial correlation does not exceed that specified by the null model.</li>
 <li>
-<strong>Accounts for selection.</strong> The same clustering procedure that produced the candidate domains is applied to every simulated dataset, so the “separation that clustering always finds” is part of the reference distribution.</li>
+<strong>Accounts for selection.</strong> The same domain-detection method that produced the candidate domains is rerun on every null replicate, so the separation that domain detection itself produces is part of the null distribution.</li>
 <li>
 <strong>Works with your objects.</strong> Takes a Seurat object, a SpatialExperiment object, or plain matrices; writes the domains back with <code><a href="reference/add_domains.html">add_domains()</a></code>.</li>
 <li>
-<strong>Works with your pipeline.</strong> Start from the built-in k-means, from BANKSY or BayesSpace, or from any labels you already have (<code>candidate_labels</code>).</li>
+<strong>Works with your pipeline.</strong> Start from BANKSY (the default), k-means or BayesSpace, or from any labels you already have (<code>candidate_labels</code>).</li>
 <li>
-<strong>Readable results.</strong> <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> draws the tested tree in the console; <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> lists every test with its statistic, p-value and level; <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> draws the domains, the candidate domains, the tree and the estimated spatial correlation.</li>
+<strong>Readable results.</strong> <code><a href="https://rdrr.io/r/base/print.html" class="external-link">print()</a></code> draws the testing tree in the console; <code><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary()</a></code> lists every test with its cluster index, p-value and node-specific threshold; <code><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot()</a></code> draws the retained domains, the candidate domains and the tree.</li>
 <li>
 <strong>Reproducible and parallel.</strong> Same data, arguments and seed give the same result on any number of cores.</li>
 <li>
-<strong>Scales.</strong> A Vecchia approximation (default) keeps memory roughly linear in the number of spots; the exact computation is available for smaller samples.</li>
+<strong>Scales.</strong> The full-matrix computation of the spatial covariance is used while it fits in memory (up to about 19,800 spots in a tested node), and the Vecchia approximation, whose memory is roughly linear in the number of spots, above; a whole Xenium section of 365,416 cells has been analyzed.</li>
 </ul>
 </div>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>
-<p>SigDoTS needs R 4.3.0 or later. It depends on the CRAN packages GpGp, fields, igraph, Matrix, RANN and ggplot2, which are installed automatically when SigDoTS is installed from GitHub.</p>
+<p>SigDoTS needs R 4.3.0 or later. It depends on the CRAN packages GpGp, igraph, irlba, Matrix, RANN and ggplot2, which are installed automatically when SigDoTS is installed from GitHub.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("remotes")</span></span>
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu">install_github</span><span class="op">(</span><span class="st">"Yan-Lab-MSU/SigDoTS"</span><span class="op">)</span></span></code></pre></div>
 <p>Or from a downloaded package file (the dependencies are then not installed automatically):</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"GpGp"</span>, <span class="st">"fields"</span>, <span class="st">"igraph"</span>, <span class="st">"RANN"</span>, <span class="st">"ggplot2"</span><span class="op">)</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"path/to/SigDoTS_0.2.5.10.tar.gz"</span>, repos <span class="op">=</span> <span class="cn">NULL</span>, type <span class="op">=</span> <span class="st">"source"</span><span class="op">)</span></span></code></pre></div>
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"GpGp"</span>, <span class="st">"igraph"</span>, <span class="st">"irlba"</span>, <span class="st">"RANN"</span>, <span class="st">"ggplot2"</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"path/to/SigDoTS_0.3.0.tar.gz"</span>, repos <span class="op">=</span> <span class="cn">NULL</span>, type <span class="op">=</span> <span class="st">"source"</span><span class="op">)</span></span></code></pre></div>
 <p>On a new computer, installing the dependencies takes a few minutes; SigDoTS itself installs in seconds and contains no compiled code. GpGp does, but on Windows and macOS CRAN provides a ready-made binary of it, so no compiler is needed.</p>
 <p>On Linux, igraph needs the GLPK library of the operating system. If <code><a href="https://github.com/Yan-Lab-MSU/SigDoTS" class="external-link">library(SigDoTS)</a></code> stops with “libglpk.so.40: cannot open shared object file”, install the system libraries igraph uses and then igraph again, for example on Ubuntu or Debian:</p>
 <div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" tabindex="-1"></a><span class="fu">sudo</span> apt-get install libglpk-dev libgmp-dev libxml2-dev</span></code></pre></div>
 <p>(on Fedora: <code>sudo dnf install glpk-devel gmp-devel libxml2-devel</code>).</p>
 <p>Tested on Windows, macOS and Linux: <code>R CMD check --as-cran</code> passes on Windows (R 4.6.2), macOS (R 4.6.2, Apple silicon) and Ubuntu (R 4.5.3, R 4.6.2 and the development version of R) on GitHub Actions, and in clean Ubuntu 24.04 containers with R 4.6.1; the package also runs with R 4.3.2, R 4.4.2 and R 4.5.1 on Linux.</p>
-<p>Optional, only to make the candidate domains with BANKSY or BayesSpace:</p>
+<p>To detect the candidate domains with BANKSY (the default) or BayesSpace, also install:</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="st">"BiocManager"</span><span class="op">)</span></span>
 <span><span class="fu">BiocManager</span><span class="fu">::</span><span class="fu">install</span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Banksy"</span>, <span class="st">"SingleCellExperiment"</span>, <span class="st">"SummarizedExperiment"</span><span class="op">)</span><span class="op">)</span>   <span class="co"># or "BayesSpace"</span></span></code></pre></div>
@@ -125,43 +125,43 @@
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/Yan-Lab-MSU/SigDoTS" class="external-link">SigDoTS</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span><span class="op">)</span>          <span class="co"># spots x genes</span></span>
 <span><span class="co">#&gt; [1] 900 200</span></span>
-<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/sigdots.html">sigdots</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span>, <span class="va">sigdots_example</span><span class="op">$</span><span class="va">coords</span>, K0 <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span>
-<span><span class="co">#&gt; SigDoTS: 900 spots, 200 genes; 5 candidate domains; testing from the top of the tree</span></span>
-<span><span class="co">#&gt;   test at node 9 (900 spots, 5 candidate domains): split (19 simulated datasets) [10 s]</span></span>
-<span><span class="co">#&gt;   test at node 7 (300 spots, 2 candidate domains): no split (10 simulated datasets) [2 s]</span></span>
-<span><span class="co">#&gt;   test at node 8 (600 spots, 3 candidate domains): split (30 simulated datasets) [7 s]</span></span>
-<span><span class="co">#&gt;   test at node 6 (300 spots, 2 candidate domains): no split (15 simulated datasets) [2 s]</span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/sigdots.html">sigdots</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span>, <span class="va">sigdots_example</span><span class="op">$</span><span class="va">coords</span>, K0 <span class="op">=</span> <span class="fl">5</span>, cluster_method <span class="op">=</span> <span class="st">"kmeans"</span><span class="op">)</span></span>
+<span><span class="co">#&gt; SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree</span></span>
+<span><span class="co">#&gt;   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [14 s]</span></span>
+<span><span class="co">#&gt;   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [9 s]</span></span>
+<span><span class="co">#&gt;   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]</span></span>
+<span><span class="co">#&gt;   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]</span></span>
 <span><span class="va">fit</span></span>
 <span><span class="co">#&gt; SigDoTS: 900 spots, 200 genes</span></span>
-<span><span class="co">#&gt; Number of domains: 3   (spots per domain: 300, 300, 300)</span></span>
+<span><span class="co">#&gt; Retained domains: 3   (spots per domain: 300, 300, 300)</span></span>
 <span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Split tree ([node] spots, candidate domains: decision):</span></span>
+<span><span class="co">#&gt; Testing tree ([node] spots, candidate domains: decision):</span></span>
 <span><span class="co">#&gt; [9] 900 spots, candidate domains 1,2,3,4,5: split</span></span>
-<span><span class="co">#&gt; ├── [7] 300 spots, candidate domains 2,3: no split   =&gt; DOMAIN 1</span></span>
-<span><span class="co">#&gt; │   ├── candidate domain 2  109 spots</span></span>
-<span><span class="co">#&gt; │   └── candidate domain 3  191 spots</span></span>
-<span><span class="co">#&gt; └── [8] 600 spots, candidate domains 1,4,5: split</span></span>
-<span><span class="co">#&gt;     ├── [4] 300 spots, candidate domain 4   =&gt; DOMAIN 2</span></span>
-<span><span class="co">#&gt;     └── [6] 300 spots, candidate domains 1,5: no split   =&gt; DOMAIN 3</span></span>
-<span><span class="co">#&gt;         ├── candidate domain 1  103 spots</span></span>
-<span><span class="co">#&gt;         └── candidate domain 5  197 spots</span></span>
+<span><span class="co">#&gt; ├── [5] 300 spots, candidate domain 5   =&gt; DOMAIN 1</span></span>
+<span><span class="co">#&gt; └── [8] 600 spots, candidate domains 1,2,3,4: split</span></span>
+<span><span class="co">#&gt;     ├── [6] 300 spots, candidate domains 3,4: no split   =&gt; DOMAIN 2</span></span>
+<span><span class="co">#&gt;     │   ├── candidate domain 3  94 spots</span></span>
+<span><span class="co">#&gt;     │   └── candidate domain 4  206 spots</span></span>
+<span><span class="co">#&gt;     └── [7] 300 spots, candidate domains 1,2: no split   =&gt; DOMAIN 3</span></span>
+<span><span class="co">#&gt;         ├── candidate domain 1  153 spots</span></span>
+<span><span class="co">#&gt;         └── candidate domain 2  147 spots</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Use summary() for the tests.</span></span></code></pre></div>
-<p>The three domains match the three true regions:</p>
+<p>The three retained domains match the three true regions:</p>
 <div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/table.html" class="external-link">table</a></span><span class="op">(</span>domain <span class="op">=</span> <span class="fu"><a href="reference/domains.html">domains</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span><span class="op">$</span><span class="va">domain</span>, true_region <span class="op">=</span> <span class="va">sigdots_example</span><span class="op">$</span><span class="va">region</span><span class="op">)</span></span>
 <span><span class="co">#&gt;       true_region</span></span>
 <span><span class="co">#&gt; domain   1   2   3</span></span>
 <span><span class="co">#&gt;      1   0   0 300</span></span>
-<span><span class="co">#&gt;      2   0 300   0</span></span>
-<span><span class="co">#&gt;      3 300   0   0</span></span></code></pre></div>
+<span><span class="co">#&gt;      2 300   0   0</span></span>
+<span><span class="co">#&gt;      3   0 300   0</span></span></code></pre></div>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span></code></pre></div>
 <p><img src="reference/figures/README-domains-plot-1.svg" width="70%"></p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"tree"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="reference/figures/README-tree-plot-1.svg" width="90%"></p>
-<p><code>summary(fit)</code> adds a table of the tests (statistic, number of simulated datasets, p-value, level, decision). The <a href="https://yan-lab-msu.github.io/SigDoTS/articles/SigDoTS.html" class="external-link">Getting started</a> tutorial explains every line of this output.</p>
+<p><code>summary(fit)</code> adds a table of the tests (cluster index, number of null replicates, p-value, node-specific threshold, decision). The <a href="https://yan-lab-msu.github.io/SigDoTS/articles/SigDoTS.html" class="external-link">Getting started</a> tutorial explains every line of this output.</p>
 </div>
 <div class="section level2">
 <h2 id="input-data-format">Input data format<a class="anchor" aria-label="anchor" href="#input-data-format"></a>
@@ -178,7 +178,7 @@
 </tr></thead>
 <tbody>
 <tr>
-<td>a <strong>Seurat</strong> object (normalised, with variable genes set)</td>
+<td>a <strong>Seurat</strong> object (normalized, with variable genes set)</td>
 <td><code>sigdots(obj, K0 = 10)</code></td>
 </tr>
 <tr>
@@ -190,12 +190,12 @@
 <td><code>sigdots(sigdots_prepare(counts), xy, K0 = 10)</code></td>
 </tr>
 <tr>
-<td>a normalised <strong>expression matrix</strong> (spots x genes) and coordinates</td>
+<td>a normalized <strong>expression matrix</strong> (spots x genes) and coordinates</td>
 <td><code>sigdots(x, xy, K0 = 10)</code></td>
 </tr>
 </tbody>
 </table>
-<p>plus one number, <code>K0</code>, the number of candidate domains (more than the number of domains you expect). Instead of <code>K0</code> you can give your own over-segmentation with <code>candidate_labels</code>, a vector or the name of a metadata column. <code>add_domains(obj, fit)</code> writes the domains back into a Seurat or SpatialExperiment object. See <a href="https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html" class="external-link">Using SigDoTS on your own data</a>.</p>
+<p>plus one number, <code>K0</code>, the number of initial candidate domains (more than the number of domains you expect). Instead of <code>K0</code> you can give your own oversegmentation with <code>candidate_labels</code>, a vector or the name of a metadata column. <code>add_domains(obj, fit)</code> writes the domains back into a Seurat or SpatialExperiment object. See <a href="https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html" class="external-link">Using SigDoTS on your own data</a>.</p>
 </div>
 <div class="section level2">
 <h2 id="tutorials">Tutorials<a class="anchor" aria-label="anchor" href="#tutorials"></a>
@@ -204,11 +204,11 @@
 <li>
 <a href="https://yan-lab-msu.github.io/SigDoTS/articles/SigDoTS.html" class="external-link">Getting started</a>: the demo above, line by line.</li>
 <li>
-<a href="https://yan-lab-msu.github.io/SigDoTS/articles/dlpfc.html" class="external-link">Real data application</a>: a public Visium section of human brain cortex with manually labelled layers, from download to the domains, and one layer analysed on its own.</li>
+<a href="https://yan-lab-msu.github.io/SigDoTS/articles/dlpfc.html" class="external-link">Real data application</a>: the paper’s two analyses of a public Visium section of human dorsolateral prefrontal cortex (DLPFC) with manually annotated layers, from download to the retained domains: the Layer 3 interior (one domain) and Layer 6 (superficial and deep Layer 6 domains).</li>
 <li>
-<a href="https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html" class="external-link">Using SigDoTS on your own data</a>: the five input forms (Seurat, SpatialExperiment, Scanpy file, counts, matrices), the choice of the candidate domains, exact or approximate spatial computation, run time and memory.</li>
+<a href="https://yan-lab-msu.github.io/SigDoTS/articles/own-data.html" class="external-link">Using SigDoTS on your own data</a>: the five input forms (Seurat, SpatialExperiment, Scanpy file, counts, matrices), the choice of the initial candidate domains, full-matrix computation or Vecchia approximation, run time and memory.</li>
 <li>
-<a href="https://yan-lab-msu.github.io/SigDoTS/articles/faq.html" class="external-link">Troubleshooting and FAQ</a>: every error and warning the package can give, and what to do.</li>
+<a href="https://yan-lab-msu.github.io/SigDoTS/articles/faq.html" class="external-link">Troubleshooting and FAQ</a>: the warnings and the common errors, what they mean and what to do.</li>
 <li>
 <a href="https://yan-lab-msu.github.io/SigDoTS/articles/how-it-works.html" class="external-link">How SigDoTS works</a>: the method step by step, without formulas.</li>
 </ul>
@@ -217,60 +217,60 @@
 <div class="section level2">
 <h2 id="how-long-does-it-take">How long does it take?<a class="anchor" aria-label="anchor" href="#how-long-does-it-take"></a>
 </h2>
-<p>Measured in the paper’s scalability experiment (simulated data with 2,000 genes and three domains, <code>K0 = 5</code>, exact spatial computation, 10 cores; mean of 2 datasets per size; peak memory of the whole run including the 10 worker processes):</p>
+<p>Almost all of the time goes into the null replicates, on each of which the domain-detection method is rerun as on the data; a test uses up to 120 of them by default, or more where its threshold requires it. Measured with BANKSY candidate domains (<code>K0 = 15</code>) on one core, by the number of spots or cells in the node being tested:</p>
 <table class="table">
+<colgroup>
+<col width="50%">
+<col width="22%">
+<col width="26%">
+</colgroup>
 <thead><tr>
-<th align="right">Spots</th>
-<th align="right">Run time</th>
-<th align="right">Peak memory</th>
+<th align="right">Spots or cells in the node</th>
+<th align="right">Time per null replicate</th>
+<th align="right">Peak memory of the R process</th>
 </tr></thead>
 <tbody>
 <tr>
-<td align="right">400</td>
-<td align="right">14 s</td>
-<td align="right">2.7 GiB</td>
+<td align="right">1,189</td>
+<td align="right">1.3 s</td>
+<td align="right">at most 2.6 GiB</td>
 </tr>
 <tr>
-<td align="right">900</td>
-<td align="right">32 s</td>
-<td align="right">3.5 GiB</td>
+<td align="right">3,784</td>
+<td align="right">5.5 s</td>
+<td align="right">at most 3.3 GiB</td>
 </tr>
 <tr>
-<td align="right">1,600</td>
-<td align="right">2.0 min</td>
-<td align="right">5.3 GiB</td>
+<td align="right">13,690</td>
+<td align="right">30 s</td>
+<td align="right">at most 14.6 GiB</td>
 </tr>
 <tr>
-<td align="right">2,500</td>
-<td align="right">4.3 min</td>
-<td align="right">6.1 GiB</td>
+<td align="right">25,343 (Vecchia approximation)</td>
+<td align="right">45 s</td>
+<td align="right">at most 10.3 GiB</td>
 </tr>
 <tr>
-<td align="right">5,041</td>
-<td align="right">9.2 min</td>
-<td align="right">9.6 GiB</td>
-</tr>
-<tr>
-<td align="right">10,000</td>
-<td align="right">18 min</td>
-<td align="right">19.8 GiB</td>
+<td align="right">365,416 (a whole Xenium section, Vecchia approximation)</td>
+<td align="right">10.1 min</td>
+<td align="right">92 GiB</td>
 </tr>
 </tbody>
 </table>
-<p>With the default Vecchia approximation, 2,500 spots took a median of 4.0 minutes on three-domain data and 1.4 minutes on one-domain data (10 cores, 680 datasets). Beyond about 20,000 spots use the Vecchia approximation: the exact computation at 50,176 spots took 12 hours and 206 GiB.</p>
+<p>Several cores run the null replicates of a test in parallel (4 cores were 2.9 times as fast as one on the 25,343-cell node, 8 cores 4.4 times); every core holds its own copy of the data.</p>
 </div>
 <div class="section level2">
 <h2 id="how-sigdots-works-in-brief">How SigDoTS works, in brief<a class="anchor" aria-label="anchor" href="#how-sigdots-works-in-brief"></a>
 </h2>
 <ol style="list-style-type: decimal">
 <li>
-<strong>Candidate domains.</strong> k-means on the first 15 principal components (or BayesSpace, BANKSY, or your own labels) divides the spots into <code>K0</code> candidate domains.</li>
+<strong>Initial candidate domains.</strong> BANKSY (or k-means on the first 30 principal components, BayesSpace, or your own labels) divides the spots into <code>K0</code> initial candidate domains.</li>
 <li>
-<strong>Tree.</strong> Groups that touch in space are merged pairwise, the most similar first (Ward’s criterion on the candidate domains’ means in the first 15 principal components), into a binary tree.</li>
+<strong>Hierarchy.</strong> Spatially adjacent groups are merged pairwise, the most similar first (Ward linkage on the candidate domains’ means in the first 30 principal components), into a binary tree.</li>
 <li>
-<strong>Tests from the top.</strong> At each split, the statistic is the within-group sum of squares divided by the total sum of squares, over all genes (smaller means a clearer split). A single-domain model is fitted to the spots of that part of the tree: a matrix-normal model whose spatial correlation (strength <code>eta</code>, range <code>ell</code>, Matérn 3/2) is estimated from pairs of spots within the same candidate domain, and whose gene covariance is estimated after removing each candidate domain’s mean. Datasets simulated from it are clustered in the same way, and the p-value is (1 + the number of them that split at least as clearly as the data) / (1 + the number of simulated datasets); a normal approximation that needs fewer simulated datasets is available (<code>pvalue_method = "normal_adaptive"</code>). A test on m of the n spots uses the level <code>alpha * (m - 1) / (n - 1)</code>.</li>
+<strong>Tests from the root downward.</strong> At each candidate split, the statistic is the cluster index: the within-region sum of squares of the two child regions divided by the total sum of squares, over all genes (smaller values indicate greater separation). A single-domain null model is fitted to the spots of that node: a matrix-normal model whose spatial covariance is specified in advance (Matérn-3/2 kernel, spanning the adjacent spots only: its length scale is the median distance to the fifth-nearest neighbor) and whose gene–gene covariance is estimated about the node’s mean. The same domain-detection method is rerun on null replicates drawn from it, and the Monte Carlo p-value is (1 + the number of them that split at least as clearly as the data) / (1 + the number of null replicates); a normal-adaptive approximation that needs fewer null replicates is available (<code>pvalue_method = "normal_adaptive"</code>). A test on m of the n spots uses the node-specific threshold <code>alpha * (m - 1) / (n - 1)</code>.</li>
 <li>
-<strong>Domains.</strong> A part is split only when its test is significant; otherwise it is a domain.</li>
+<strong>Retained domains.</strong> A node is split only when its test rejects the single-domain null; otherwise its candidate domains are merged into one retained domain.</li>
 </ol>
 </div>
 <div class="section level2">
