@@ -1,3 +1,16 @@
+# SigDoTS 0.3.1
+
+* `check_depth_input()` and `check_depth_splits()` check for splits that follow sequencing depth
+  (library size), which SigDoTS can retain because it tests transformed expression.
+  `check_depth_input()`, before testing, correlates the leading principal components of the
+  input with log library size and prints each component's share of the variance next to its
+  correlation. `check_depth_splits()`, after testing, compares log library size between the two
+  sides of every tested split by the AUC, flags splits with an AUC of at least 0.75 and, for
+  each flagged retained split, reports the majority cell type of each side, the correlation of
+  their pseudobulk profiles, whether nearby spots of other domains also have small libraries
+  (compared within each domain), and, with marker genes, a binomial thinning check. Both
+  functions only report: they never change a decision of `sigdots()`.
+
 # SigDoTS 0.3.0
 
 The method of the SigDoTS paper.
