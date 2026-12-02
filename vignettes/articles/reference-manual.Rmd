@@ -21,6 +21,7 @@ topics <- c(sigdots = "sigdots()",
             sigdots_control = "sigdots_control()", sigdots_prepare = "sigdots_prepare()",
             summary.sigdots = "print() and summary()", domains = "domains()",
             add_domains = "add_domains()", plot.sigdots = "plot()",
+            check_depth_input = "check_depth_input()", check_depth_splits = "check_depth_splits()",
             sigdots_example = "sigdots_example")
 db <- tools::Rd_db("SigDoTS")
 tmp <- tempfile("manual")

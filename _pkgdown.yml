@@ -85,6 +85,14 @@ reference:
   - domains
   - add_domains
   - plot.sigdots
+- title: Check for sequencing depth
+  desc: >
+    SigDoTS tests transformed expression, so a difference in sequencing depth that remains after
+    normalization can be retained as a domain. `check_depth_input()` checks the input before
+    testing; `check_depth_splits()` checks every tested split after testing. Both only report.
+  contents:
+  - check_depth_input
+  - check_depth_splits
 - title: Example data
   contents:
   - sigdots_example

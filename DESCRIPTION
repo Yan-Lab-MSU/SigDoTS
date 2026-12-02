@@ -1,7 +1,7 @@
 Package: SigDoTS
 Type: Package
 Title: Statistical Significance Testing for Domain Detection in Spatial Transcriptomics
-Version: 0.3.0
+Version: 0.3.1
 Authors@R: c(
     person("Huairui", "Wang", email = "byeah8887@gmail.com", role = c("aut", "cre")),
     person("Feiyu", "Cao", role = "aut"),
@@ -29,6 +29,7 @@ Imports:
     igraph,
     irlba,
     Matrix,
+    methods,
     parallel,
     RANN,
     stats,
