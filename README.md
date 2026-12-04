@@ -5,6 +5,7 @@
 
 <!-- badges: start -->
 <!-- When the repository is public: the R-CMD-check badge from .github/workflows/R-CMD-check.yaml. -->
+[![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.11.07.765075-blue)](https://doi.org/10.64898/2026.11.07.765075)
 <!-- badges: end -->
 
 The number of domains that a domain-detection method returns depends on
