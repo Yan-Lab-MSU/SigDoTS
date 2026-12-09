@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">SigDoTS</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -40,6 +40,11 @@
     </div>
 
     <div class="section level2">
+<h2 class="pkg-version" data-toc-text="0.3.1" id="sigdots-031">SigDoTS 0.3.1<a class="anchor" aria-label="anchor" href="#sigdots-031"></a></h2>
+<ul><li>
+<code><a href="../reference/check_depth_input.html">check_depth_input()</a></code> and <code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code> check for splits that follow sequencing depth (library size), which SigDoTS can retain because it tests transformed expression. <code><a href="../reference/check_depth_input.html">check_depth_input()</a></code>, before testing, correlates the leading principal components of the input with log library size and prints each component’s share of the variance next to its correlation. <code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code>, after testing, compares log library size between the two sides of every tested split by the AUC, flags splits with an AUC of at least 0.75 and, for each flagged retained split, reports the majority cell type of each side, the correlation of their pseudobulk profiles, whether nearby spots of other domains also have small libraries (compared within each domain), and, with marker genes, a binomial thinning check. Both functions only report: they never change a decision of <code><a href="../reference/sigdots.html">sigdots()</a></code>.</li>
+</ul></div>
+    <div class="section level2">
 <h2 class="pkg-version" data-toc-text="0.3.0" id="sigdots-030">SigDoTS 0.3.0<a class="anchor" aria-label="anchor" href="#sigdots-030"></a></h2>
 <p>The method of the SigDoTS paper.</p>
 <ul><li>
@@ -56,7 +61,8 @@
 <li>Results do not depend on the number of cores.</li>
 <li>The example dataset <code>sigdots_example</code>; four tutorials and a real-data application.</li>
 </ul></div>
-  </main></div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">

@@ -859,6 +859,284 @@ plot(fit, type = "tree")
 plot(fit) + ggplot2::ggtitle("My title")
 ```
 
+## `check_depth_input()`: Check the input of sigdots() for sequencing depth
+
+#### Description
+
+SigDoTS tests transformed expression, so a difference in sequencing
+depth (library size) that remains after normalization is a difference in
+its input, and a split that follows it can be retained as a domain.
+[`check_depth_input()`](../reference/check_depth_input.md) correlates
+the leading principal components of the expression matrix given to
+[`sigdots()`](../reference/sigdots.md) with log library size per spot
+(or bin, or cell). A strong correlation shows that depth remains in the
+input. Run it before testing; after testing,
+[`check_depth_splits()`](../reference/check_depth_splits.md) checks the
+splits.
+
+#### Usage
+
+``` R
+check_depth_input(
+  x,
+  counts = NULL,
+  lib_size = NULL,
+  n_pcs = 10,
+  rho_warn = 0.5,
+  verbose = TRUE
+)
+```
+
+#### Arguments
+
+|  |  |
+|----|----|
+| `x` | The expression matrix given to [`sigdots()`](../reference/sigdots.md): one row per spot, one column per gene (a matrix or a sparse `Matrix`). |
+| `counts` | The raw counts of the same spots, one row per gene and one column per spot, as for [`sigdots_prepare()`](../reference/sigdots_prepare.md); used only for each spot’s library size (its total count). Spots are matched by name when `x` has row names and `counts` has column names, and are otherwise taken in the same order. Give `counts` or `lib_size`. |
+| `lib_size` | The library size of every spot, instead of `counts`: in the row order of `x`, or named by spot. |
+| `n_pcs` | The number of leading principal components to check (10 by default). |
+| `rho_warn` | A component is flagged, with a warning, when the absolute value of its Spearman correlation with log library size is at least `rho_warn` (0.5 by default). A guide for reading the table, not a test. |
+| `verbose` | Print the table (`TRUE` by default). |
+
+#### Details
+
+A flagged component explains how much of the variance is printed next to
+it: depth in a minor component matters less than depth in the leading
+one. When depth remains in the input, normalize with a count model that
+includes library size, such as analytic Pearson residuals or regularized
+negative binomial regression
+([`Seurat::SCTransform()`](https://satijalab.org/seurat/reference/SCTransform.html)),
+and check the splits with
+[`check_depth_splits()`](../reference/check_depth_splits.md) after
+testing.
+
+#### Value
+
+A data frame with one row per principal component (invisibly when
+printed):
+
+- `pc`: the component, 1 being the leading one;
+
+- `var_explained`: its share of the total variance of `x`;
+
+- `spearman_rho`: the Spearman correlation of its scores with log
+  library size (the sign of a component is arbitrary);
+
+- `flagged`: `abs(spearman_rho) >= rho_warn`.
+
+#### See Also
+
+[`check_depth_splits()`](../reference/check_depth_splits.md) for the
+check after testing.
+
+#### Examples
+
+``` R
+# toy counts (genes x spots, about 2,000 per spot) with a sequencing depth that varies
+# from spot to spot between 20% and 100%
+set.seed(1)
+mu <- t(expm1(sigdots_example$x)) * 0.2
+depth <- runif(ncol(mu), 0.2, 1)
+counts <- matrix(rpois(length(mu), mu * rep(depth, each = nrow(mu))), nrow(mu),
+                 dimnames = dimnames(mu))
+x <- sigdots_prepare(counts, n_genes = 200)
+check_depth_input(x, counts, n_pcs = 5)
+```
+
+## `check_depth_splits()`: Check the tested splits for sequencing depth
+
+#### Description
+
+SigDoTS tests transformed expression, so a difference in sequencing
+depth (library size) that remains after normalization is a difference in
+its input, and a split that follows it can be retained as a domain.
+[`check_depth_splits()`](../reference/check_depth_splits.md) compares
+log library size between the two sides of every split
+[`sigdots()`](../reference/sigdots.md) tested and reports the splits
+that may follow depth, with what is needed to decide whether each is
+technical or biological. It only reports: the decisions of
+[`sigdots()`](../reference/sigdots.md) are not changed.
+
+#### Usage
+
+``` R
+check_depth_splits(
+  fit,
+  counts = NULL,
+  lib_size = NULL,
+  cell_type = NULL,
+  coords = fit$coords,
+  markers = NULL,
+  domain_labels = NULL,
+  auc_threshold = 0.75,
+  triage = c("retained", "flagged"),
+  min_cpm = 50,
+  n_neighbors = 15,
+  side_fraction = 0.7,
+  max_neighbor_dist = Inf,
+  min_spots = 10,
+  seed = 1,
+  verbose = TRUE
+)
+
+## S3 method for class 'sigdots_depth_check'
+print(x, ...)
+
+## S3 method for class 'sigdots_depth_check'
+as.data.frame(x, ...)
+```
+
+#### Arguments
+
+|  |  |
+|----|----|
+| `fit` | A result of [`sigdots()`](../reference/sigdots.md). |
+| `counts` | The raw counts of the spots of `fit`, one row per gene (gene names as row names) and one column per spot, as for [`sigdots_prepare()`](../reference/sigdots_prepare.md); a matrix or a sparse `Matrix`. Spots are matched by name when the column names contain the spot identifiers of `fit` (`domains(fit)$spot`), and are otherwise taken in the order of the input of [`sigdots()`](../reference/sigdots.md). Gives each spot’s library size and is needed for the expression and thinning checks. |
+| `lib_size` | The library size of every spot, in the order of the input of [`sigdots()`](../reference/sigdots.md) or named by spot. When given, it is used for the AUCs and the medians instead of the column sums of `counts`. |
+| `cell_type` | Optional cell-type label of every spot (for spots with several cells, the main one), in the order of the input or named by spot. |
+| `coords` | The spot coordinates, the ones given to [`sigdots()`](../reference/sigdots.md) by default. |
+| `markers` | Optional marker genes for the thinning check: a character vector used for every checked split, or a list of character vectors named by node. |
+| `domain_labels` | Optional names of the retained domains, one per spot (for example the names used in a figure), constant within each retained domain. By default the retained domains are D1, D2, …, numbered as by `print(fit)` and [`domains()`](../reference/domains.md). |
+| `auc_threshold` | A split is flagged when the AUC of log library size between its two sides is at least this (0.75 by default, the threshold of the SigDoTS paper). |
+| `triage` | `“retained”` (the default) checks the flagged splits that were retained (decision "split"); `“flagged”` checks every flagged split. |
+| `min_cpm` | A gene enters the pseudobulk correlation when its mean count per million over the two sides is at least this (50 by default). |
+| `n_neighbors` | The number of nearest spots of the split used to place a spot outside it (15 by default). |
+| `side_fraction` | A spot outside the split is near one side when more than this fraction of those neighbors lie on that side (0.7 by default). |
+| `max_neighbor_dist` | Spots outside the split whose nearest spot of the split is farther than this, in the units of `coords`, are not used (`Inf` by default: all are used). |
+| `min_spots` | An outside domain enters the per-domain comparison when it has at least this many spots near each side (10 by default). |
+| `seed` | The seed of the thinning (the node number is added to it); the random number state of the session is not changed. |
+| `verbose` | Print the report (`TRUE` by default). |
+| `x` | A result of [`check_depth_splits()`](../reference/check_depth_splits.md). |
+| `…` | Not used. |
+
+#### Details
+
+**AUC.** For each tested split, the two sides are compared by the area
+under the receiver operating characteristic curve (AUC) of log library
+size, given as max(AUC, 1 - AUC): 0.5 means no difference, 1 complete
+separation. A split with an AUC of at least `auc_threshold` is flagged.
+
+**Checks of a flagged split.** For each flagged retained split (each
+flagged split with `triage = “flagged”`):
+
+- cell types (with `cell_type`): the majority cell type of each side and
+  its share, and whether the two sides share it;
+
+- expression (with `counts`): the Pearson correlation of the two sides’
+  depth-normalized pseudobulk profiles, log(1 + counts per million) over
+  the genes with a mean of at least `min_cpm`; over all spots of each
+  side and, when the two sides share their majority cell type, over the
+  spots of that type only;
+
+- region (with coordinates): each spot outside the split, of another
+  cell type than the two sides’ majority types when `cell_type` is
+  given, is placed near the side that holds more than `side_fraction` of
+  its `n_neighbors` nearest spots of the split. Spots near the two sides
+  are compared within each outside retained domain, because domains
+  differ in depth and their mix near the two sides differs:
+  `outside_auc` is the probability that, of two spots of the same
+  outside domain, the one near the deeper side has the larger library
+  (0.5, no regional difference), and `outside_domains_lower` reads
+  "k/m": in k of the m outside domains with at least `min_spots` spots
+  near each side, the spots near the shallower side have the lower
+  median;
+
+- thinning (with `counts` and `markers`): the counts of the deeper side
+  are thinned binomially to the library sizes of the shallower side, and
+  the markers’ mean log(1 + counts per 10,000) is recompared, over the
+  spots of the shared majority cell type when there is one.
+  `thin_gap_closed` is the share of the deeper-minus-shallower
+  differences that thinning removes, fitted by least squares over the
+  markers (1, all of them; 0, none).
+
+**Reading a flagged split.** A split between spots of one cell type with
+matching profiles, in a region where spots of other cell types also have
+small libraries, follows technical variation. A split whose depth
+difference follows tissue composition can be biological, because library
+size in spatial data can reflect tissue structure (Bhuva et al., Genome
+Biology, 2024). The function gives the evidence; it does not classify.
+
+**Columns of `splits`.**
+
+- `node`, `split`: the node of the testing tree and the split, as
+  retained domains on each side ("D1 vs D2+D3") or, for a split inside
+  one retained domain, as candidate domains ("candidates 4 vs 5 within
+  D2");
+
+- `left_domains`, `right_domains`, `left_candidates`,
+  `right_candidates`, `left_spots`, `right_spots`: the two sides;
+
+- `decision`, `p_value`, `level`: the test, as in `summary(fit)`;
+
+- `median_lib_left`, `median_lib_right`: the median library size of each
+  side;
+
+- `auc_left_gt_right`: the probability that a spot of the left side has
+  the larger library (ties count one half); `auc`:
+  max(`auc_left_gt_right`, 1 - `auc_left_gt_right`);
+
+- `shallower`, `fold`: the side with the smaller libraries and the ratio
+  of the two medians, deeper over shallower;
+
+- `flagged`, `checked`: the AUC is at least `auc_threshold`; the checks
+  below were made;
+
+- `majority_type_left`, `majority_share_left`, `majority_type_right`,
+  `majority_share_right`, `same_majority_type`: cell types;
+
+- `pb_cor_all`, `pb_genes_all`, `pb_cor_type`, `pb_genes_type`: the
+  pseudobulk correlation and its number of genes, over all spots and
+  over the shared majority cell type;
+
+- `outside_n_near_shallow`, `outside_n_near_deep`,
+  `outside_median_near_shallow`, `outside_median_near_deep`,
+  `outside_auc`, `outside_domains_lower`: region;
+
+- `thin_gap_closed`, `thin_markers`: thinning;
+
+- `note`: the checks in one line.
+
+#### Value
+
+An object of class `sigdots_depth_check` (printed as a short report,
+returned invisibly when printed), a list with:
+
+- `splits`: one row per tested split, in the order of `summary(fit)`
+  (see Details); also returned by
+  [`as.data.frame()`](https://rdrr.io/r/base/as.data.frame.html);
+
+- `regional`: for each checked split and outside domain, the spots near
+  each side and their median library sizes (`NULL` without coordinates);
+
+- `thinning`: for each checked split and marker gene, the mean
+  log-normalized expression of the shallower side, the deeper side and
+  the thinned deeper side (`NULL` without markers);
+
+- `settings`: the settings used.
+
+#### See Also
+
+[`check_depth_input()`](../reference/check_depth_input.md) for the check
+before testing; [`summary.sigdots()`](../reference/summary.sigdots.md)
+for the tests.
+
+#### Examples
+
+``` R
+
+fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
+               verbose = FALSE)
+# toy counts (genes x spots, about 2,000 per spot) in which the spots of the left band
+# have half the depth of the others
+set.seed(1)
+mu <- t(expm1(sigdots_example$x)) * 0.2
+depth <- ifelse(sigdots_example$region == 1, 0.5, 1)
+counts <- matrix(rpois(length(mu), mu * rep(depth, each = nrow(mu))), nrow(mu),
+                 dimnames = dimnames(mu))
+chk <- check_depth_splits(fit, counts, markers = colnames(sigdots_example$x)[1:5])
+chk$splits[, c("split", "decision", "auc", "fold", "flagged")]
+```
+
 ## `sigdots_example`: A small simulated dataset with three spatial domains
 
 #### Description

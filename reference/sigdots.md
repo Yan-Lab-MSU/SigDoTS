@@ -595,10 +595,10 @@ with figures.
 # k-means candidate domains need no other package; about 25 seconds on one core
 fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 #> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [29 s]
-#>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [19 s]
-#>   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]
-#>   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]
+#>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [15 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [10 s]
+#>   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]
+#>   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]
 fit
 #> SigDoTS: 900 spots, 200 genes
 #> Retained domains: 3   (spots per domain: 300, 300, 300)
@@ -616,7 +616,7 @@ fit
 #> 
 #> Use summary() for the tests.
 summary(fit)
-#> SigDoTS 0.3.0
+#> SigDoTS 0.3.1
 #> Data:     900 spots x 200 genes
 #> Start:    k-means on 30 principal components; 5 initial candidate domains
 #> Spatial:  full-matrix computation up to 16 GiB per test, Vecchia approximation (60 neighbors) above
@@ -640,7 +640,7 @@ summary(fit)
 #>  test spots    CI null_used      p threshold decision
 #>   [9]   900 0.725       115 0.0086    0.0500    split
 #>   [8]   600 0.914       117 0.0085    0.0333    split
-#>   [6]   300 0.959        20 0.4762    0.0166 no split
+#>   [6]   300 0.959        20 0.4286    0.0166 no split
 #>   [7]   300 0.959        20 0.4286    0.0166 no split
 table(domain = domains(fit)$domain, true_region = sigdots_example$region)
 #>       true_region
@@ -657,21 +657,21 @@ plot(fit, type = "tree")
 fit2 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
                 B_min = 10, B_max = 50, n_cores = 2)
 #> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (49 null replicates) [48 s]
-#>   test at node 8 (600 spots, 4 candidate domains): split (50 null replicates) [41 s]
-#>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [7 s]
-#>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [6 s]
+#>   test at node 9 (900 spots, 5 candidate domains): split (49 null replicates) [30 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (50 null replicates) [32 s]
+#>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [4 s]
+#>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [4 s]
 
 # the normal-adaptive approximation of the p-value
 fit3 <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans",
                 pvalue_method = "normal_adaptive")
 #> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (10 null replicates) [3 s]
-#>   test at node 8 (600 spots, 4 candidate domains): split (10 null replicates) [2 s]
-#>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [1 s]
-#>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [1 s]
+#>   test at node 9 (900 spots, 5 candidate domains): split (10 null replicates) [2 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (10 null replicates) [1 s]
+#>   test at node 6 (300 spots, 2 candidate domains): no split (10 null replicates) [0 s]
+#>   test at node 7 (300 spots, 2 candidate domains): no split (10 null replicates) [0 s]
 summary(fit3)
-#> SigDoTS 0.3.0
+#> SigDoTS 0.3.1
 #> Data:     900 spots x 200 genes
 #> Start:    k-means on 30 principal components; 5 initial candidate domains
 #> Spatial:  full-matrix computation up to 16 GiB per test, Vecchia approximation (60 neighbors) above
@@ -693,9 +693,9 @@ summary(fit3)
 #> 
 #> Tests, from the root:
 #>  test spots    CI null_used        p threshold decision
-#>   [9]   900 0.725        10 3.4e-294    0.0500    split
-#>   [8]   600 0.914        10  0.0e+00    0.0333    split
-#>   [6]   300 0.959        10   0.4591    0.0166 no split
-#>   [7]   300 0.959        10   0.5436    0.0166 no split
+#>   [9]   900 0.725        10 4.3e-260    0.0500    split
+#>   [8]   600 0.914        10 8.3e-318    0.0333    split
+#>   [6]   300 0.959        10   0.4596    0.0166 no split
+#>   [7]   300 0.959        10   0.6020    0.0166 no split
 # }
 ```

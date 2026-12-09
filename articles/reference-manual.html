@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">SigDoTS</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -1931,6 +1931,635 @@ Examples
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"candidates"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span>, type <span class="op">=</span> <span class="st">"tree"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/graphics/plot.default.html" class="external-link">plot</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">ggtitle</a></span><span class="op">(</span><span class="st">"My title"</span><span class="op">)</span></span>
+<span></span></code></pre>
+<h2 id="check_depth_input">
+<code>check_depth_input()</code>: Check the input of sigdots() for
+sequencing depth
+</h2>
+<p><span id="topic+check_depth_input"></span></p>
+<h4>
+Description
+</h4>
+<p>
+SigDoTS tests transformed expression, so a difference in sequencing
+depth (library size) that remains after normalization is a difference in
+its input, and a split that follows it can be retained as a domain.
+<code><a href="../reference/check_depth_input.html">check_depth_input()</a></code> correlates the leading principal
+components of the expression matrix given to <code><a href="../reference/sigdots.html">sigdots()</a></code> with
+log library size per spot (or bin, or cell). A strong correlation shows
+that depth remains in the input. Run it before testing; after testing,
+<code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code> checks the splits.
+</p>
+<h4>
+Usage
+</h4>
+<pre><code class="language-R"><span><span class="fu"><a href="../reference/check_depth_input.html">check_depth_input</a></span><span class="op">(</span></span>
+<span>  <span class="va">x</span>,</span>
+<span>  counts <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  lib_size <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  n_pcs <span class="op">=</span> <span class="fl">10</span>,</span>
+<span>  rho_warn <span class="op">=</span> <span class="fl">0.5</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span></code></pre>
+<h4>
+Arguments
+</h4>
+<table role="presentation" class="table">
+<tr>
+<td>
+<code id="check_depth_input_+3A_x">x</code>
+</td>
+<td>
+<p>
+The expression matrix given to <code><a href="../reference/sigdots.html">sigdots()</a></code>: one row per spot,
+one column per gene (a matrix or a sparse <code>Matrix</code>).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_input_+3A_counts">counts</code>
+</td>
+<td>
+<p>
+The raw counts of the same spots, one row per gene and one column per
+spot, as for <code><a href="../reference/sigdots_prepare.html">sigdots_prepare()</a></code>; used only for each spot’s
+library size (its total count). Spots are matched by name when
+<code>x</code> has row names and <code>counts</code> has column names,
+and are otherwise taken in the same order. Give <code>counts</code> or
+<code>lib_size</code>.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_input_+3A_lib_size">lib_size</code>
+</td>
+<td>
+<p>
+The library size of every spot, instead of <code>counts</code>: in the
+row order of <code>x</code>, or named by spot.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_input_+3A_n_pcs">n_pcs</code>
+</td>
+<td>
+<p>
+The number of leading principal components to check (10 by default).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_input_+3A_rho_warn">rho_warn</code>
+</td>
+<td>
+<p>
+A component is flagged, with a warning, when the absolute value of its
+Spearman correlation with log library size is at least
+<code>rho_warn</code> (0.5 by default). A guide for reading the table,
+not a test.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_input_+3A_verbose">verbose</code>
+</td>
+<td>
+<p>
+Print the table (<code>TRUE</code> by default).
+</p>
+</td>
+</tr>
+</table>
+<h4>
+Details
+</h4>
+<p>
+A flagged component explains how much of the variance is printed next to
+it: depth in a minor component matters less than depth in the leading
+one. When depth remains in the input, normalize with a count model that
+includes library size, such as analytic Pearson residuals or regularized
+negative binomial regression (<code><a href="https://satijalab.org/seurat/reference/SCTransform.html" class="external-link">Seurat::SCTransform()</a></code>), and
+check the splits with <code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code> after testing.
+</p>
+<h4>
+Value
+</h4>
+<p>
+A data frame with one row per principal component (invisibly when
+printed):
+</p>
+<ul>
+<li>
+<p>
+<code>pc</code>: the component, 1 being the leading one;
+</p>
+</li>
+<li>
+<p>
+<code>var_explained</code>: its share of the total variance of
+<code>x</code>;
+</p>
+</li>
+<li>
+<p>
+<code>spearman_rho</code>: the Spearman correlation of its scores with
+log library size (the sign of a component is arbitrary);
+</p>
+</li>
+<li>
+<p>
+<code>flagged</code>: <code>abs(spearman_rho) &gt;= rho_warn</code>.
+</p>
+</li>
+</ul>
+<h4>
+See Also
+</h4>
+<p>
+<code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code> for the check after testing.
+</p>
+<h4>
+Examples
+</h4>
+<pre><code class="language-R"><span><span class="co"># toy counts (genes x spots, about 2,000 per spot) with a sequencing depth that varies</span></span>
+<span><span class="co"># from spot to spot between 20% and 100%</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">mu</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">expm1</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span><span class="op">)</span><span class="op">)</span> <span class="op">*</span> <span class="fl">0.2</span></span>
+<span><span class="va">depth</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/stats/Uniform.html" class="external-link">runif</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">ncol</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span>, <span class="fl">0.2</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">counts</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span>, <span class="va">mu</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="va">depth</span>, each <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span>,</span>
+<span>                 dimnames <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/dimnames.html" class="external-link">dimnames</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">x</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sigdots_prepare.html">sigdots_prepare</a></span><span class="op">(</span><span class="va">counts</span>, n_genes <span class="op">=</span> <span class="fl">200</span><span class="op">)</span></span>
+<span><span class="fu"><a href="../reference/check_depth_input.html">check_depth_input</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">counts</span>, n_pcs <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre>
+<h2 id="check_depth_splits">
+<code>check_depth_splits()</code>: Check the tested splits for
+sequencing depth
+</h2>
+<p><span id="topic+check_depth_splits"></span><span id="topic+print.sigdots_depth_check"></span><span id="topic+as.data.frame.sigdots_depth_check"></span></p>
+<h4>
+Description
+</h4>
+<p>
+SigDoTS tests transformed expression, so a difference in sequencing
+depth (library size) that remains after normalization is a difference in
+its input, and a split that follows it can be retained as a domain.
+<code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code> compares log library size between the
+two sides of every split <code><a href="../reference/sigdots.html">sigdots()</a></code> tested and reports the
+splits that may follow depth, with what is needed to decide whether each
+is technical or biological. It only reports: the decisions of
+<code><a href="../reference/sigdots.html">sigdots()</a></code> are not changed.
+</p>
+<h4>
+Usage
+</h4>
+<pre><code class="language-R"><span><span class="fu"><a href="../reference/check_depth_splits.html">check_depth_splits</a></span><span class="op">(</span></span>
+<span>  <span class="va">fit</span>,</span>
+<span>  counts <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  lib_size <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  cell_type <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  coords <span class="op">=</span> <span class="va">fit</span><span class="op">$</span><span class="va">coords</span>,</span>
+<span>  markers <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  domain_labels <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  auc_threshold <span class="op">=</span> <span class="fl">0.75</span>,</span>
+<span>  triage <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"retained"</span>, <span class="st">"flagged"</span><span class="op">)</span>,</span>
+<span>  min_cpm <span class="op">=</span> <span class="fl">50</span>,</span>
+<span>  n_neighbors <span class="op">=</span> <span class="fl">15</span>,</span>
+<span>  side_fraction <span class="op">=</span> <span class="fl">0.7</span>,</span>
+<span>  max_neighbor_dist <span class="op">=</span> <span class="cn">Inf</span>,</span>
+<span>  min_spots <span class="op">=</span> <span class="fl">10</span>,</span>
+<span>  seed <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="co">## S3 method for class 'sigdots_depth_check'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co">## S3 method for class 'sigdots_depth_check'</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame</a></span><span class="op">(</span><span class="va">x</span>, <span class="va">...</span><span class="op">)</span></span></code></pre>
+<h4>
+Arguments
+</h4>
+<table role="presentation" class="table">
+<tr>
+<td>
+<code id="check_depth_splits_+3A_fit">fit</code>
+</td>
+<td>
+<p>
+A result of <code><a href="../reference/sigdots.html">sigdots()</a></code>.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_counts">counts</code>
+</td>
+<td>
+<p>
+The raw counts of the spots of <code>fit</code>, one row per gene (gene
+names as row names) and one column per spot, as for
+<code><a href="../reference/sigdots_prepare.html">sigdots_prepare()</a></code>; a matrix or a sparse
+<code>Matrix</code>. Spots are matched by name when the column names
+contain the spot identifiers of <code>fit</code>
+(<code>domains(fit)$spot</code>), and are otherwise taken in the order
+of the input of <code><a href="../reference/sigdots.html">sigdots()</a></code>. Gives each spot’s library size
+and is needed for the expression and thinning checks.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_lib_size">lib_size</code>
+</td>
+<td>
+<p>
+The library size of every spot, in the order of the input of
+<code><a href="../reference/sigdots.html">sigdots()</a></code> or named by spot. When given, it is used for the
+AUCs and the medians instead of the column sums of <code>counts</code>.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_cell_type">cell_type</code>
+</td>
+<td>
+<p>
+Optional cell-type label of every spot (for spots with several cells,
+the main one), in the order of the input or named by spot.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_coords">coords</code>
+</td>
+<td>
+<p>
+The spot coordinates, the ones given to <code><a href="../reference/sigdots.html">sigdots()</a></code> by
+default.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_markers">markers</code>
+</td>
+<td>
+<p>
+Optional marker genes for the thinning check: a character vector used
+for every checked split, or a list of character vectors named by node.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_domain_labels">domain_labels</code>
+</td>
+<td>
+<p>
+Optional names of the retained domains, one per spot (for example the
+names used in a figure), constant within each retained domain. By
+default the retained domains are D1, D2, …, numbered as by
+<code>print(fit)</code> and <code><a href="../reference/domains.html">domains()</a></code>.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_auc_threshold">auc_threshold</code>
+</td>
+<td>
+<p>
+A split is flagged when the AUC of log library size between its two
+sides is at least this (0.75 by default, the threshold of the SigDoTS
+paper).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_triage">triage</code>
+</td>
+<td>
+<p>
+<code>“retained”</code> (the default) checks the flagged splits that
+were retained (decision "split"); <code>“flagged”</code> checks every
+flagged split.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_min_cpm">min_cpm</code>
+</td>
+<td>
+<p>
+A gene enters the pseudobulk correlation when its mean count per million
+over the two sides is at least this (50 by default).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_n_neighbors">n_neighbors</code>
+</td>
+<td>
+<p>
+The number of nearest spots of the split used to place a spot outside it
+(15 by default).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_side_fraction">side_fraction</code>
+</td>
+<td>
+<p>
+A spot outside the split is near one side when more than this fraction
+of those neighbors lie on that side (0.7 by default).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_max_neighbor_dist">max_neighbor_dist</code>
+</td>
+<td>
+<p>
+Spots outside the split whose nearest spot of the split is farther than
+this, in the units of <code>coords</code>, are not used
+(<code>Inf</code> by default: all are used).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_min_spots">min_spots</code>
+</td>
+<td>
+<p>
+An outside domain enters the per-domain comparison when it has at least
+this many spots near each side (10 by default).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_seed">seed</code>
+</td>
+<td>
+<p>
+The seed of the thinning (the node number is added to it); the random
+number state of the session is not changed.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_verbose">verbose</code>
+</td>
+<td>
+<p>
+Print the report (<code>TRUE</code> by default).
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_x">x</code>
+</td>
+<td>
+<p>
+A result of <code><a href="../reference/check_depth_splits.html">check_depth_splits()</a></code>.
+</p>
+</td>
+</tr>
+<tr>
+<td>
+<code id="check_depth_splits_+3A_...">…</code>
+</td>
+<td>
+<p>
+Not used.
+</p>
+</td>
+</tr>
+</table>
+<h4>
+Details
+</h4>
+<p>
+<strong>AUC.</strong> For each tested split, the two sides are compared
+by the area under the receiver operating characteristic curve (AUC) of
+log library size, given as max(AUC, 1 - AUC): 0.5 means no difference, 1
+complete separation. A split with an AUC of at least
+<code>auc_threshold</code> is flagged.
+</p>
+<p>
+<strong>Checks of a flagged split.</strong> For each flagged retained
+split (each flagged split with <code>triage = “flagged”</code>):
+</p>
+<ul>
+<li>
+<p>
+cell types (with <code>cell_type</code>): the majority cell type of each
+side and its share, and whether the two sides share it;
+</p>
+</li>
+<li>
+<p>
+expression (with <code>counts</code>): the Pearson correlation of the
+two sides’ depth-normalized pseudobulk profiles, log(1 + counts per
+million) over the genes with a mean of at least <code>min_cpm</code>;
+over all spots of each side and, when the two sides share their majority
+cell type, over the spots of that type only;
+</p>
+</li>
+<li>
+<p>
+region (with coordinates): each spot outside the split, of another cell
+type than the two sides’ majority types when <code>cell_type</code> is
+given, is placed near the side that holds more than
+<code>side_fraction</code> of its <code>n_neighbors</code> nearest spots
+of the split. Spots near the two sides are compared within each outside
+retained domain, because domains differ in depth and their mix near the
+two sides differs: <code>outside_auc</code> is the probability that, of
+two spots of the same outside domain, the one near the deeper side has
+the larger library (0.5, no regional difference), and
+<code>outside_domains_lower</code> reads "k/m": in k of the m outside
+domains with at least <code>min_spots</code> spots near each side, the
+spots near the shallower side have the lower median;
+</p>
+</li>
+<li>
+<p>
+thinning (with <code>counts</code> and <code>markers</code>): the counts
+of the deeper side are thinned binomially to the library sizes of the
+shallower side, and the markers’ mean log(1 + counts per 10,000) is
+recompared, over the spots of the shared majority cell type when there
+is one. <code>thin_gap_closed</code> is the share of the
+deeper-minus-shallower differences that thinning removes, fitted by
+least squares over the markers (1, all of them; 0, none).
+</p>
+</li>
+</ul>
+<p>
+<strong>Reading a flagged split.</strong> A split between spots of one
+cell type with matching profiles, in a region where spots of other cell
+types also have small libraries, follows technical variation. A split
+whose depth difference follows tissue composition can be biological,
+because library size in spatial data can reflect tissue structure (Bhuva
+et al., Genome Biology, 2024). The function gives the evidence; it does
+not classify.
+</p>
+<p>
+<strong>Columns of <code>splits</code>.</strong>
+</p>
+<ul>
+<li>
+<p>
+<code>node</code>, <code>split</code>: the node of the testing tree and
+the split, as retained domains on each side ("D1 vs D2+D3") or, for a
+split inside one retained domain, as candidate domains ("candidates 4 vs
+5 within D2");
+</p>
+</li>
+<li>
+<p>
+<code>left_domains</code>, <code>right_domains</code>,
+<code>left_candidates</code>, <code>right_candidates</code>,
+<code>left_spots</code>, <code>right_spots</code>: the two sides;
+</p>
+</li>
+<li>
+<p>
+<code>decision</code>, <code>p_value</code>, <code>level</code>: the
+test, as in <code>summary(fit)</code>;
+</p>
+</li>
+<li>
+<p>
+<code>median_lib_left</code>, <code>median_lib_right</code>: the median
+library size of each side;
+</p>
+</li>
+<li>
+<p>
+<code>auc_left_gt_right</code>: the probability that a spot of the left
+side has the larger library (ties count one half); <code>auc</code>:
+max(<code>auc_left_gt_right</code>, 1 - <code>auc_left_gt_right</code>);
+</p>
+</li>
+<li>
+<p>
+<code>shallower</code>, <code>fold</code>: the side with the smaller
+libraries and the ratio of the two medians, deeper over shallower;
+</p>
+</li>
+<li>
+<p>
+<code>flagged</code>, <code>checked</code>: the AUC is at least
+<code>auc_threshold</code>; the checks below were made;
+</p>
+</li>
+<li>
+<p>
+<code>majority_type_left</code>, <code>majority_share_left</code>,
+<code>majority_type_right</code>, <code>majority_share_right</code>,
+<code>same_majority_type</code>: cell types;
+</p>
+</li>
+<li>
+<p>
+<code>pb_cor_all</code>, <code>pb_genes_all</code>,
+<code>pb_cor_type</code>, <code>pb_genes_type</code>: the pseudobulk
+correlation and its number of genes, over all spots and over the shared
+majority cell type;
+</p>
+</li>
+<li>
+<p>
+<code>outside_n_near_shallow</code>, <code>outside_n_near_deep</code>,
+<code>outside_median_near_shallow</code>,
+<code>outside_median_near_deep</code>, <code>outside_auc</code>,
+<code>outside_domains_lower</code>: region;
+</p>
+</li>
+<li>
+<p>
+<code>thin_gap_closed</code>, <code>thin_markers</code>: thinning;
+</p>
+</li>
+<li>
+<p>
+<code>note</code>: the checks in one line.
+</p>
+</li>
+</ul>
+<h4>
+Value
+</h4>
+<p>
+An object of class <code>sigdots_depth_check</code> (printed as a short
+report, returned invisibly when printed), a list with:
+</p>
+<ul>
+<li>
+<p>
+<code>splits</code>: one row per tested split, in the order of
+<code>summary(fit)</code> (see Details); also returned by
+<code><a href="https://rdrr.io/r/base/as.data.frame.html" class="external-link">as.data.frame()</a></code>;
+</p>
+</li>
+<li>
+<p>
+<code>regional</code>: for each checked split and outside domain, the
+spots near each side and their median library sizes (<code>NULL</code>
+without coordinates);
+</p>
+</li>
+<li>
+<p>
+<code>thinning</code>: for each checked split and marker gene, the mean
+log-normalized expression of the shallower side, the deeper side and the
+thinned deeper side (<code>NULL</code> without markers);
+</p>
+</li>
+<li>
+<p>
+<code>settings</code>: the settings used.
+</p>
+</li>
+</ul>
+<h4>
+See Also
+</h4>
+<p>
+<code><a href="../reference/check_depth_input.html">check_depth_input()</a></code> for the check before testing;
+<code><a href="../reference/summary.sigdots.html">summary.sigdots()</a></code> for the tests.
+</p>
+<h4>
+Examples
+</h4>
+<pre><code class="language-R"><span></span>
+<span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sigdots.html">sigdots</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span>, <span class="va">sigdots_example</span><span class="op">$</span><span class="va">coords</span>, K0 <span class="op">=</span> <span class="fl">5</span>, cluster_method <span class="op">=</span> <span class="st">"kmeans"</span>,</span>
+<span>               verbose <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="co"># toy counts (genes x spots, about 2,000 per spot) in which the spots of the left band</span></span>
+<span><span class="co"># have half the depth of the others</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">mu</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/Log.html" class="external-link">expm1</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span><span class="op">)</span><span class="op">)</span> <span class="op">*</span> <span class="fl">0.2</span></span>
+<span><span class="va">depth</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/ifelse.html" class="external-link">ifelse</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">region</span> <span class="op">==</span> <span class="fl">1</span>, <span class="fl">0.5</span>, <span class="fl">1</span><span class="op">)</span></span>
+<span><span class="va">counts</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/stats/Poisson.html" class="external-link">rpois</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/length.html" class="external-link">length</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span>, <span class="va">mu</span> <span class="op">*</span> <span class="fu"><a href="https://rdrr.io/r/base/rep.html" class="external-link">rep</a></span><span class="op">(</span><span class="va">depth</span>, each <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span><span class="op">)</span><span class="op">)</span>, <span class="fu"><a href="https://rdrr.io/r/base/nrow.html" class="external-link">nrow</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span>,</span>
+<span>                 dimnames <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/dimnames.html" class="external-link">dimnames</a></span><span class="op">(</span><span class="va">mu</span><span class="op">)</span><span class="op">)</span></span>
+<span><span class="va">chk</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/check_depth_splits.html">check_depth_splits</a></span><span class="op">(</span><span class="va">fit</span>, <span class="va">counts</span>, markers <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span><span class="op">)</span><span class="op">[</span><span class="fl">1</span><span class="op">:</span><span class="fl">5</span><span class="op">]</span><span class="op">)</span></span>
+<span><span class="va">chk</span><span class="op">$</span><span class="va">splits</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"split"</span>, <span class="st">"decision"</span>, <span class="st">"auc"</span>, <span class="st">"fold"</span>, <span class="st">"flagged"</span><span class="op">)</span><span class="op">]</span></span>
 <span></span></code></pre>
 <h2 id="sigdots_example">
 <code>sigdots_example</code>: A small simulated dataset with three

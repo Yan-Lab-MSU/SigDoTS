@@ -186,7 +186,7 @@ fit
 #> 
 #> Use summary() for the tests.
 summary(fit)
-#> SigDoTS 0.3.0
+#> SigDoTS 0.3.1
 #> Data:     900 spots x 200 genes
 #> Start:    k-means on 30 principal components; 5 initial candidate domains
 #> Spatial:  full-matrix computation up to 16 GiB per test, Vecchia approximation (60 neighbors) above
@@ -210,13 +210,13 @@ summary(fit)
 #>  test spots    CI null_used      p threshold decision
 #>   [9]   900 0.725       115 0.0086    0.0500    split
 #>   [8]   600 0.914       117 0.0085    0.0333    split
-#>   [6]   300 0.959        20 0.4762    0.0166 no split
+#>   [6]   300 0.959        20 0.4286    0.0166 no split
 #>   [7]   300 0.959        20 0.4286    0.0166 no split
 summary(fit)$tests
 #>   node spots candidate_domains statistic null_used     p_value      level
 #> 1    9   900         1,2,3,4,5 0.7253203       115 0.008620690 0.05000000
 #> 2    8   600           1,2,3,4 0.9136916       117 0.008474576 0.03331479
-#> 3    6   300               3,4 0.9590927        20 0.476190476 0.01662959
+#> 3    6   300               3,4 0.9590927        20 0.428571429 0.01662959
 #> 4    7   300               1,2 0.9594429        20 0.428571429 0.01662959
 #>   decision
 #> 1    split

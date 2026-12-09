@@ -25,7 +25,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">SigDoTS</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">0.3.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -129,10 +129,10 @@ package.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">fit</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/sigdots.html">sigdots</a></span><span class="op">(</span><span class="va">sigdots_example</span><span class="op">$</span><span class="va">x</span>, <span class="va">sigdots_example</span><span class="op">$</span><span class="va">coords</span>, K0 <span class="op">=</span> <span class="fl">5</span>, cluster_method <span class="op">=</span> <span class="st">"kmeans"</span><span class="op">)</span></span>
 <span><span class="co">#&gt; SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree</span></span>
-<span><span class="co">#&gt;   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [28 s]</span></span>
-<span><span class="co">#&gt;   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [18 s]</span></span>
-<span><span class="co">#&gt;   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]</span></span>
-<span><span class="co">#&gt;   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [2 s]</span></span></code></pre></div>
+<span><span class="co">#&gt;   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [15 s]</span></span>
+<span><span class="co">#&gt;   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [10 s]</span></span>
+<span><span class="co">#&gt;   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]</span></span>
+<span><span class="co">#&gt;   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]</span></span></code></pre></div>
 <p>While it runs, SigDoTS prints one line per test: which node of the
 tree is tested, how many spots and candidate domains that node has, the
 decision, the number of null replicates it used and the time it took.
@@ -185,7 +185,7 @@ retained, it becomes a retained domain by itself.</li>
 </h2>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/summary.html" class="external-link">summary</a></span><span class="op">(</span><span class="va">fit</span><span class="op">)</span></span>
-<span><span class="co">#&gt; SigDoTS 0.3.0</span></span>
+<span><span class="co">#&gt; SigDoTS 0.3.1</span></span>
 <span><span class="co">#&gt; Data:     900 spots x 200 genes</span></span>
 <span><span class="co">#&gt; Start:    k-means on 30 principal components; 5 initial candidate domains</span></span>
 <span><span class="co">#&gt; Spatial:  full-matrix computation up to 16 GiB per test, Vecchia approximation (60 neighbors) above</span></span>
@@ -209,7 +209,7 @@ retained, it becomes a retained domain by itself.</li>
 <span><span class="co">#&gt;  test spots    CI null_used      p threshold decision</span></span>
 <span><span class="co">#&gt;   [9]   900 0.725       115 0.0086    0.0500    split</span></span>
 <span><span class="co">#&gt;   [8]   600 0.914       117 0.0085    0.0333    split</span></span>
-<span><span class="co">#&gt;   [6]   300 0.959        20 0.4762    0.0166 no split</span></span>
+<span><span class="co">#&gt;   [6]   300 0.959        20 0.4286    0.0166 no split</span></span>
 <span><span class="co">#&gt;   [7]   300 0.959        20 0.4286    0.0166 no split</span></span></code></pre></div>
 <p>The table has one row per test: <code>CI</code> is the cluster index
 of the observed split (between 0 and 1; smaller values indicate greater
@@ -234,7 +234,7 @@ stops after 20.</p>
 <span><span class="co">#&gt;   node spots candidate_domains statistic null_used     p_value      level</span></span>
 <span><span class="co">#&gt; 1    9   900         1,2,3,4,5 0.7253203       115 0.008620690 0.05000000</span></span>
 <span><span class="co">#&gt; 2    8   600           1,2,3,4 0.9136916       117 0.008474576 0.03331479</span></span>
-<span><span class="co">#&gt; 3    6   300               3,4 0.9590927        20 0.476190476 0.01662959</span></span>
+<span><span class="co">#&gt; 3    6   300               3,4 0.9590927        20 0.428571429 0.01662959</span></span>
 <span><span class="co">#&gt; 4    7   300               1,2 0.9594429        20 0.428571429 0.01662959</span></span>
 <span><span class="co">#&gt;   decision</span></span>
 <span><span class="co">#&gt; 1    split</span></span>

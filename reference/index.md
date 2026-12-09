@@ -39,6 +39,22 @@ as a table or written back into your object; the plots.
   SpatialExperiment object
 - [`plot(`*`<sigdots>`*`)`](plot.sigdots.md) : Plot a SigDoTS result
 
+## Check for sequencing depth
+
+SigDoTS tests transformed expression, so a difference in sequencing
+depth that remains after normalization can be retained as a domain.
+[`check_depth_input()`](../reference/check_depth_input.md) checks the
+input before testing;
+[`check_depth_splits()`](../reference/check_depth_splits.md) checks
+every tested split after testing. Both only report.
+
+- [`check_depth_input()`](check_depth_input.md) : Check the input of
+  sigdots() for sequencing depth
+- [`check_depth_splits()`](check_depth_splits.md)
+  [`print(`*`<sigdots_depth_check>`*`)`](check_depth_splits.md)
+  [`as.data.frame(`*`<sigdots_depth_check>`*`)`](check_depth_splits.md)
+  : Check the tested splits for sequencing depth
+
 ## Example data
 
 - [`sigdots_example`](sigdots_example.md) : A small simulated dataset

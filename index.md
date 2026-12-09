@@ -1,6 +1,8 @@
 ![SigDoTS: statistical significance testing for domain detection in
 spatial transcriptomics](reference/figures/readme_header.png)
 
+[![bioRxiv](https://img.shields.io/badge/bioRxiv-10.64898%2F2026.11.07.765075-blue)](https://doi.org/10.64898/2026.11.07.765075)
+
 The number of domains that a domain-detection method returns depends on
 its input or tuning parameters. SigDoTS tests which of these candidate
 domains to retain and which to merge:
