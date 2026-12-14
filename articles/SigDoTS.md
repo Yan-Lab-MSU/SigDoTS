@@ -63,8 +63,8 @@ which needs no other package.
 
 fit <- sigdots(sigdots_example$x, sigdots_example$coords, K0 = 5, cluster_method = "kmeans")
 #> SigDoTS: 900 spots, 200 genes; 5 initial candidate domains; testing from the root of the tree
-#>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [15 s]
-#>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [10 s]
+#>   test at node 9 (900 spots, 5 candidate domains): split (115 null replicates) [18 s]
+#>   test at node 8 (600 spots, 4 candidate domains): split (117 null replicates) [12 s]
 #>   test at node 6 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]
 #>   test at node 7 (300 spots, 2 candidate domains): no split (20 null replicates) [1 s]
 ```
